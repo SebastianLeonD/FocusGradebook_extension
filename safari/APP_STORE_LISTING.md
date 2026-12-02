@@ -47,7 +47,7 @@ grades,gpa,focus,gradebook,what if,calculator,student,school,semester,weighted,b
 
 **Support URL**: https://github.com/SebastianLeonD/FocusGradebook_extension
 **Marketing URL** (optional): leave empty, or the project site once it is hosted
-**Privacy Policy URL**: the hosted address of `privacy-policy.html` (must be a public https page, not the GitHub file view)
+**Privacy Policy URL**: https://sebastianleond.github.io/FocusGradebook_extension/privacy-policy.html
 **Copyright**: 2026 <your name as it appears on the developer account>
 
 ## Screenshots
