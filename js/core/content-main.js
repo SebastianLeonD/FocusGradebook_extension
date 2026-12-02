@@ -708,11 +708,6 @@
                                         if (e.key === "Escape" && !isTyping) {
                                                 // The help modal closes itself on Escape; don't also hide the calculator
                                                 if (helpModal && helpModal.style.display !== "none") return;
-                                                const coreHelp = document.getElementById("fgs-core-gpa-help-overlay");
-                                                if (coreHelp) {
-                                                        coreHelp.remove();
-                                                        return;
-                                                }
                                                 const backdrop = document.getElementById("fgs-full-tutorial-backdrop")
                                                         || document.getElementById("fgs-tutorial-backdrop")
                                                         || document.getElementById("fgs-new-features-backdrop");
@@ -888,9 +883,6 @@
                         };
 
                         safeAddGPAListener("fgs-gpa-create-manual", "click", showManualStep);
-                        safeAddGPAListener("fgs-gpa-core-help-link", "click", () => {
-                                if (typeof showCoreGPAHelp === 'function') showCoreGPAHelp();
-                        });
                         safeAddGPAListener("fgs-gpa-manual-back", "click", hideManualStep);
                         safeAddGPAListener("fgs-manual-cancel-btn", "click", hideManualStep);
 
@@ -1054,7 +1046,6 @@
                                         type: classType,
                                         manualType: classType,
                                         typeEditorOpen: false,
-                                        isCore: typeof isCoreSubject === 'function' ? isCoreSubject(className) : false,
                                         credits: defaultCredits,
                                         userCredits: null,
                                         isEOC: typeof isEOCCourse === 'function' ? isEOCCourse(className) : false,

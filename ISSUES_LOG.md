@@ -111,7 +111,24 @@
 - **Files Changed**: `js/calculations/content-calculations.js`
 - **Lesson**: Fallback/default values in parallel code paths (weighted vs unweighted) must agree. When a display is derived from per-category data, its empty-state default must match the per-category empty state.
 
-### #012 — Safari converter output was missing extension files and had a mismatched bundle ID
+
+### #012 — Extension did nothing on the Focus Portal home page
+- **Date**: 2026-09-24
+- **Symptom**: On `Modules.php?modname=misc/Portal.php` clicking the icon did nothing instead of showing the wrong-page popup. Students assumed the home page was the right page.
+- **Root Cause**: `isFocusUrl()` in `background.js` accepted any `focusschoolsoftware.com` URL, so the popup was cleared and a message was sent to a content script that never loads there (manifest only matches `*Grades*`).
+- **Fix**: `isFocusUrl()` now requires `modname=Grades/StudentGBGrades.php` or `modname=Grades/StudentRCGrades.php`.
+- **Files Changed**: `js/core/background.js`
+- **Lesson**: The background URL check must be at least as strict as the content-script `matches`, or the click silently goes nowhere.
+
+### #013 — Core GPA removed
+- **Date**: 2026-09-24
+- **Symptom**: Core GPA numbers were misleading.
+- **Root Cause**: Focus does not mark which classes are core; detection was a course-name guess (`isCoreSubject`) and the baseline depended on the course history being fully visible.
+- **Fix**: Removed all Core GPA logic and UI (baseline scrape, projections, forgiveness core row, Core badge/checkbox, help popup, CSS, what's-new card).
+- **Files Changed**: `gpa-calculator.js`, `content-main.js`, `popup-html.js`, `theme-system.js`, `feedback-system.js`
+- **Lesson**: Don't ship a number the extension can't compute reliably, even with a disclaimer.
+
+### #014 — Safari converter output was missing extension files and had a mismatched bundle ID
 - **Date**: 2026-12-02
 - **Symptom**: `safari-web-extension-converter . --project-location safari` produced a project with no `manifest.json`/`js`/`popup` in the Extension target, and the app bundle ID was `com.sebofion.Focus-Grade-Calculator` while the extension's was `com.sebofion.FocusGradeCalculator.Extension`.
 - **Root Cause**: The converter drops the resource references when the project location is inside the source folder. The app bundle ID is derived from the app name, ignoring `--bundle-identifier`. App deployment target also defaulted to the current macOS (27.2).
@@ -119,7 +136,7 @@
 - **Files Changed**: `safari/Focus Grade Calculator/Focus Grade Calculator.xcodeproj/project.xcproj`
 - **Lesson**: Don't re-run the converter over this project; edit `project.xcproj` directly. The extension's bundle ID must start with the app's.
 
-### #013 — Safari shows the wrong-page popup on a Focus grades page
+### #015 — Safari shows the wrong-page popup on a Focus grades page
 - **Date**: 2026-12-02
 - **Symptom**: Expected from Safari's permission model, not yet observed on a live Focus page: Safari does not grant `host_permissions` at install, so `tab.url` is `undefined` in `background.js` and the icon opens `wrong_page.html` everywhere.
 - **Root Cause**: `updateIconBehavior()` treats an unknown URL as "not Focus". In Chrome an unknown URL really is a non-Focus page; in Safari it also means "no permission yet".
@@ -127,7 +144,7 @@
 - **Files Changed**: `popup/wrong_page.js`, `popup/wrong_page.html`
 - **Lesson**: A missing `tab.url` means "no permission", not "wrong site". Left `background.js` untouched so Chrome behaves exactly as before.
 
-### #014 — Clicking the icon on a non-grades Focus page did nothing
+### #016 — Clicking the icon on a non-grades Focus page did nothing
 - **Date**: 2026-12-02
 - **Symptom**: On the Focus Portal page (`Modules.php?modname=misc/Portal.php`) clicking the toolbar icon did nothing at all. Found while testing in Safari; the same code path exists in Chrome.
 - **Root Cause**: `isFocusUrl()` matches any `focusschoolsoftware.com` URL, so the popup is cleared and `onClicked` sends a message — but the content script only loads on Grades URLs, and the `sendMessage` failure was swallowed silently.
@@ -135,7 +152,7 @@
 - **Files Changed**: `js/core/background.js`
 - **Lesson**: A swallowed `lastError` on a user click is a dead button. Every click path needs visible feedback.
 
-### #015 — Safari never injected the content scripts (icon click did nothing on Grades pages)
+### #017 — Safari never injected the content scripts (icon click did nothing on Grades pages)
 - **Date**: 2026-12-02
 - **Symptom**: In Safari, with site access granted, clicking the icon on a Grades page did nothing. Temporary logging from the background showed the tab URL was readable but no content script ever loaded.
 - **Root Cause**: Safari does not match the query string in manifest match patterns, so `.../Modules.php?*Grades*` matched nothing. Safari also ignores `include_globs`.
@@ -143,11 +160,11 @@
 - **Files Changed**: `manifest.json`, `js/core/content-main.js`, `js/core/background.js`, `popup/wrong_page.js`
 - **Lesson**: Never put `?query` in a match pattern for Safari; match the path and gate on `location.href` in JS. To debug Safari's background, POST to a local HTTP server with CORS headers — the system log shows nothing.
 
-### #016 — Unreadable text, clipped title, Escape and Reset surprises
+### #018 — Unreadable text, clipped title, Escape and Reset surprises
 - **Date**: 2026-12-02
-- **Symptom**: (a) header title showed "Gra…" on the home screen; (b) "Reset All" was white text on a 90% white button in Default Blue, and white text sat on the pale end of the Default Blue, Sunset and Ocean gradients; (c) Escape on the help modal or the Core GPA help overlay also hid the calculator; (d) "Reset All" wiped every what-if change and the undo history with no confirmation; (e) mousedown on a header button started a drag.
-- **Root Cause**: (a) home screen was 295px wide while every other screen was 330px, and the title was allowed to shrink; (b) theme values chosen without checking the text color drawn on them; (c) the global Escape handler only knew three of the five overlays; (d, e) missing guards.
-- **Fix**: home width 330px and title `flex-shrink: 0`; Default Blue `buttonSecondary` 0.25 like the other dark themes and darker gradient ends; Escape handler returns for the help modal and removes the Core GPA overlay; Reset goes through `showInlineConfirm` when there is something to lose; drag ignores `button` targets.
+- **Symptom**: (a) header title showed "Gra…" on the home screen; (b) "Reset All" was white text on a 90% white button in Default Blue, and white text sat on the pale end of the Default Blue, Sunset and Ocean gradients; (c) Escape on the help modal also hid the calculator; (d) "Reset All" wiped every what-if change and the undo history with no confirmation; (e) mousedown on a header button started a drag.
+- **Root Cause**: (a) home screen was 295px wide while every other screen was 330px, and the title was allowed to shrink; (b) theme values chosen without checking the text color drawn on them; (c) the global Escape handler only knew some of the overlays; (d, e) missing guards.
+- **Fix**: home width 330px and title `flex-shrink: 0`; Default Blue `buttonSecondary` 0.25 like the other dark themes and darker gradient ends; Escape handler returns for the help modal; Reset goes through `showInlineConfirm` when there is something to lose; drag ignores `button` targets.
 - **Files Changed**: `js/ui/theme-system.js`, `js/features/gpa-calculator.js`, `js/core/content-main.js`
 - **Lesson**: A new overlay must be added to the Escape handler in `content-main.js`. Check text contrast at both ends of a gradient.
 
