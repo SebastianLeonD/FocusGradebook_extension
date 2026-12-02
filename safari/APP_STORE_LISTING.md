@@ -53,7 +53,7 @@ grades,gpa,focus,gradebook,what if,calculator,student,school,semester,weighted,b
 ## Screenshots
 Mac needs 1 to 10 at 1280x800, 1440x900, 2560x1600 or 2880x1800.
 `Pictures:videos/1.jpg`, `2.jpg`, `3.png`, `4.png` and `site/assets/calc2.jpg`, `gpa.png`, `gpa-result.png` are already 1280x800.
-They were taken in Chrome. If any shows Chrome's toolbar or the Chrome Web Store, retake it in Safari first: App Review rejects Mac screenshots that show another browser.
+The two checked (`Pictures:videos/3.png`, `site/assets/gpa-result.png`) show only the Focus page and the calculator, no browser toolbar, so they are usable as they are. They show real grades and the school name; they are the same images already public on the Chrome Web Store.
 
 ## App Review information
 **Sign-in required**: No (the app itself has no login)
