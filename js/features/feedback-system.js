@@ -316,6 +316,9 @@ function setupNewFeaturesSection() {
 /**
  * Opens the new features showcase modal
  */
+// Placeholder: paste the Safari install video link here; until then the card says "coming soon"
+const SAFARI_INSTALL_VIDEO_URL = '';
+
 function openNewFeaturesModal() {
     try {
         const backdropId = 'fgs-new-features-backdrop';
@@ -343,17 +346,33 @@ function openNewFeaturesModal() {
                         <div class="fgs-feature-badge-container">
                             <span class="fgs-feature-badge fgs-badge-new">NEW</span>
                         </div>
-                        <div class="fgs-feature-icon">🎯</div>
-                        <h3 class="fgs-feature-title">Core GPA Calculator</h3>
-                        <p class="fgs-feature-description">The GPA Calculator now shows your Core GPA alongside Cumulative and Weighted. Uses the correct BCPS core bonuses (+0.5 Honors, +1.0 AP/IB) and projects how this semester affects your core GPA.</p>
+                        <div class="fgs-feature-icon">🧭</div>
+                        <h3 class="fgs-feature-title">Now Out on Safari!</h3>
+                        <p class="fgs-feature-description">Focus Grade Calculator is now available for Safari on Mac, with the same calculator, GPA tools, and themes you have in Chrome. Find it on the Mac App Store.</p>
                         <div class="fgs-feature-tags">
-                            <span class="fgs-feature-tag">Core GPA</span>
-                            <span class="fgs-feature-tag">BCPS Formula</span>
-                            <span class="fgs-feature-tag">Semester Projection</span>
+                            <span class="fgs-feature-tag">Safari</span>
+                            <span class="fgs-feature-tag">Mac App Store</span>
+                            ${SAFARI_INSTALL_VIDEO_URL
+                                ? `<a class="fgs-feature-tag" href="${SAFARI_INSTALL_VIDEO_URL}" target="_blank" rel="noopener">▶ How to install</a>`
+                                : '<span class="fgs-feature-tag">▶ Install video coming soon</span>'}
                         </div>
                     </div>
 
                     <!-- SECONDARY FEATURE - Bottom left 25% -->
+                    <div class="fgs-feature-card fgs-feature-secondary">
+                        <div class="fgs-feature-badge-container">
+                            <span class="fgs-feature-badge fgs-badge-new">NEW</span>
+                        </div>
+                        <div class="fgs-feature-icon">🎯</div>
+                        <h3 class="fgs-feature-title">Core GPA Calculator</h3>
+                        <p class="fgs-feature-description">The GPA Calculator shows your Core GPA alongside Cumulative and Weighted, using the correct BCPS core bonuses (+0.5 Honors, +1.0 AP/IB).</p>
+                        <div class="fgs-feature-tags">
+                            <span class="fgs-feature-tag">Core GPA</span>
+                            <span class="fgs-feature-tag">BCPS Formula</span>
+                        </div>
+                    </div>
+
+                    <!-- SECONDARY FEATURE - Bottom right 25% -->
                     <div class="fgs-feature-card fgs-feature-secondary">
                         <div class="fgs-feature-badge-container">
                             <span class="fgs-feature-badge fgs-badge-new">NEW</span>
@@ -364,20 +383,6 @@ function openNewFeaturesModal() {
                         <div class="fgs-feature-tags">
                             <span class="fgs-feature-tag">Ctrl+Z / Ctrl+Y</span>
                             <span class="fgs-feature-tag">Full History</span>
-                        </div>
-                    </div>
-
-                    <!-- SECONDARY FEATURE - Bottom right 25% -->
-                    <div class="fgs-feature-card fgs-feature-secondary">
-                        <div class="fgs-feature-badge-container">
-                            <span class="fgs-feature-badge fgs-badge-fixed">IMPROVED</span>
-                        </div>
-                        <div class="fgs-feature-icon">⚡</div>
-                        <h3 class="fgs-feature-title">Smarter Column Detection</h3>
-                        <p class="fgs-feature-description">Grade calculations now work regardless of column order. No more breaking when Focus changes its table layout or hides columns.</p>
-                        <div class="fgs-feature-tags">
-                            <span class="fgs-feature-tag">Dynamic Columns</span>
-                            <span class="fgs-feature-tag">Reliability</span>
                         </div>
                     </div>
 

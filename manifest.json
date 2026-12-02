@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Focus Grade Calculator",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "description": "Secure floating grade calculator for Focus gradebook with enhanced privacy protection.",
   "permissions": [
     "activeTab"
@@ -18,8 +18,10 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.focusschoolsoftware.com/focus/Modules.php?*modname=Grades*",
-        "https://*.focusschoolsoftware.com/focus/Modules.php?*Grades*"
+        "https://*.focusschoolsoftware.com/focus/Modules.php*"
+      ],
+      "include_globs": [
+        "*Modules.php?*Grades*"
       ],
       "js": [
         "js/ui/popup-html.js",

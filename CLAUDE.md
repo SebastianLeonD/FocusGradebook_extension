@@ -18,7 +18,7 @@ Every session, follow this order:
 - **UI**: All injected via JS template strings — no separate HTML/CSS for the popup
 - **APIs**: Chrome Extensions API (tabs, runtime, action), Web3Forms (anonymous feedback)
 - **Target site**: Focus Student Information System (`focusschoolsoftware.com`)
-- **Version**: 1.7.3 (published on Chrome Web Store)
+- **Version**: 1.7.4 (published on Chrome Web Store)
 - **Indentation**: Tabs (not spaces)
 
 ## Project Structure
@@ -34,6 +34,7 @@ focus-grade-calculator/
 ├── 16.png / 32.png / 48.png / 128.png     # Extension icons
 ├── popup/
 │   ├── wrong_page.html                    # Shown when clicked on non-Focus pages
+│   ├── wrong_page.js                      # Popup script: Safari fallback launch + Safari permission note
 │   ├── focus_grades_instructions.jpg      # Screenshot used by wrong_page.html
 │   ├── focus_portal_instructions.jpg      # Screenshot used by wrong_page.html
 │   └── *.mp4                              # Tutorial videos (web accessible)
@@ -53,6 +54,7 @@ focus-grade-calculator/
 │   └── ui/
 │       ├── popup-html.js                  # Main popup HTML template (~375 lines)
 │       └── theme-system.js               # 9 themes, CSS generation (~2500 lines)
+├── safari/                                # Xcode wrapper app for Safari (references the files above, no copies)
 └── .claude/
     ├── errors.md                          # AI error log (check before editing)
     └── settings.local.json                # Local Claude settings
@@ -88,6 +90,7 @@ Files depend on earlier scripts' globals. Changing this order will break the ext
 - **Escape user-facing DOM text** — use `escapeHTML()` when inserting scraped text into `innerHTML`
 
 ### Common Pitfalls
+- Safari ignores `?query` in manifest match patterns and ignores `include_globs` — content scripts load on every `Modules.php` page there; `content-main.js` gates on the URL. Safari also gives no `lastError` when `sendMessage` has no listener (response is just `undefined`)
 - Content scripts run in **page context**, not extension context — no direct `chrome.storage`
 - Adding a variable that shadows a global from `content-utilities.js`
 - Breaking weighted/unweighted detection by modifying DOM selectors without testing both modes
@@ -140,6 +143,13 @@ Files depend on earlier scripts' globals. Changing this order will break the ext
 3. Zip ONLY the extension files: `zip -r focus-grade-calculator-v<version>.zip manifest.json 16.png 32.png 48.png 128.png js popup -x "*.DS_Store"` (never zip the whole directory — `.git/`, `advertising-video/`, docs, and old zips don't belong in the package)
 4. Upload to [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole)
 5. Submit for review
+
+### Safari (Mac App Store)
+
+1. Set `MARKETING_VERSION` (both targets) in `safari/Focus Grade Calculator/Focus Grade Calculator.xcodeproj/project.xcproj` to the manifest version; bump `CURRENT_PROJECT_VERSION` for every upload
+2. Open the project in Xcode, Product → Archive → Distribute App → App Store Connect
+3. Local test build: Product → Run, then enable the extension in Safari → Settings → Extensions
+4. Command-line `xcodebuild` cannot sign from a non-GUI session (keychain is locked: `errSecInternalComponent`). To only verify the build: append `CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=`
 
 ## Key References
 

@@ -111,6 +111,38 @@
 - **Files Changed**: `js/calculations/content-calculations.js`
 - **Lesson**: Fallback/default values in parallel code paths (weighted vs unweighted) must agree. When a display is derived from per-category data, its empty-state default must match the per-category empty state.
 
+### #012 — Safari converter output was missing extension files and had a mismatched bundle ID
+- **Date**: 2026-12-02
+- **Symptom**: `safari-web-extension-converter . --project-location safari` produced a project with no `manifest.json`/`js`/`popup` in the Extension target, and the app bundle ID was `com.sebofion.Focus-Grade-Calculator` while the extension's was `com.sebofion.FocusGradeCalculator.Extension`.
+- **Root Cause**: The converter drops the resource references when the project location is inside the source folder. The app bundle ID is derived from the app name, ignoring `--bundle-identifier`. App deployment target also defaulted to the current macOS (27.2).
+- **Fix**: Hand-edited `project.xcproj`: added a Resources group pointing at the repo-root files, fixed the app bundle ID, set deployment target 12.0, version 1.7.4, team ID and app category.
+- **Files Changed**: `safari/Focus Grade Calculator/Focus Grade Calculator.xcodeproj/project.xcproj`
+- **Lesson**: Don't re-run the converter over this project; edit `project.xcproj` directly. The extension's bundle ID must start with the app's.
+
+### #013 — Safari shows the wrong-page popup on a Focus grades page
+- **Date**: 2026-12-02
+- **Symptom**: Expected from Safari's permission model, not yet observed on a live Focus page: Safari does not grant `host_permissions` at install, so `tab.url` is `undefined` in `background.js` and the icon opens `wrong_page.html` everywhere.
+- **Root Cause**: `updateIconBehavior()` treats an unknown URL as "not Focus". In Chrome an unknown URL really is a non-Focus page; in Safari it also means "no permission yet".
+- **Fix**: Added `popup/wrong_page.js`: opening the popup grants `activeTab`, so the popup re-checks the tab URL, launches the calculator and closes itself. Added a Safari-only note explaining how to allow the site.
+- **Files Changed**: `popup/wrong_page.js`, `popup/wrong_page.html`
+- **Lesson**: A missing `tab.url` means "no permission", not "wrong site". Left `background.js` untouched so Chrome behaves exactly as before.
+
+### #014 — Clicking the icon on a non-grades Focus page did nothing
+- **Date**: 2026-12-02
+- **Symptom**: On the Focus Portal page (`Modules.php?modname=misc/Portal.php`) clicking the toolbar icon did nothing at all. Found while testing in Safari; the same code path exists in Chrome.
+- **Root Cause**: `isFocusUrl()` matches any `focusschoolsoftware.com` URL, so the popup is cleared and `onClicked` sends a message — but the content script only loads on Grades URLs, and the `sendMessage` failure was swallowed silently.
+- **Fix**: On `sendMessage` failure, set the popup to `wrong_page.html` for that tab and call `chrome.action.openPopup()`. Failure means `lastError` OR an undefined response: Safari sets no `lastError` when nothing is listening (measured: `err=null resp=undefined`).
+- **Files Changed**: `js/core/background.js`
+- **Lesson**: A swallowed `lastError` on a user click is a dead button. Every click path needs visible feedback.
+
+### #015 — Safari never injected the content scripts (icon click did nothing on Grades pages)
+- **Date**: 2026-12-02
+- **Symptom**: In Safari, with site access granted, clicking the icon on a Grades page did nothing. Temporary logging from the background showed the tab URL was readable but no content script ever loaded.
+- **Root Cause**: Safari does not match the query string in manifest match patterns, so `.../Modules.php?*Grades*` matched nothing. Safari also ignores `include_globs`.
+- **Fix**: `matches` is now `.../focus/Modules.php*` with `include_globs: ["*Modules.php?*Grades*"]` (keeps Chrome's injection set unchanged). Because Safari injects on every Modules.php page, `content-main.js` returns at the top unless the URL matches `/Modules\.php\?.*Grades/`.
+- **Files Changed**: `manifest.json`, `js/core/content-main.js`, `js/core/background.js`, `popup/wrong_page.js`
+- **Lesson**: Never put `?query` in a match pattern for Safari; match the path and gate on `location.href` in JS. To debug Safari's background, POST to a local HTTP server with CORS headers — the system log shows nothing.
+
 ---
 
 ## Patterns to Watch For

@@ -7,6 +7,10 @@
 (function () {
         "use strict";
 
+        // Safari ignores the query string in manifest match patterns (and include_globs), so it
+        // loads this script on every Focus Modules.php page. Only the Grades pages are supported.
+        if (!/Modules\.php\?.*Grades/.test(location.href)) return;
+
         // ===========================================
         // POPUP STATE MANAGEMENT
         // ===========================================

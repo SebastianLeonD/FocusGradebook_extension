@@ -38,8 +38,13 @@ chrome.tabs.onActivated.addListener((activeInfo) => {
 chrome.action.onClicked.addListener((tab) => {
     if (isFocusUrl(tab.url)) {
         chrome.tabs.sendMessage(tab.id, { type: "openFloatingCalculator" }, (response) => {
-            if (chrome.runtime.lastError) {
-                /* silent */
+            // No content script answered: a Focus page that isn't a grades page (e.g. Portal),
+            // or Safari hasn't been allowed on this site. Show the help popup instead of nothing.
+            // Safari reports no lastError here, just an undefined response — check both.
+            if ((chrome.runtime.lastError || !response) && chrome.action.openPopup) {
+                chrome.action.setPopup({ tabId: tab.id, popup: 'popup/wrong_page.html' });
+                // openPopup rejects if the window lost focus — nothing useful to do then
+                chrome.action.openPopup().catch(() => {});
             }
         });
     }
