@@ -1,6 +1,6 @@
 # Focus Grade Calculator
 
-A Chrome extension that lets students simulate hypothetical assignments and instantly see how they impact their grade in the Focus Gradebook system.
+A Chrome and Safari extension that lets students simulate hypothetical assignments and instantly see how they impact their grade in the Focus Gradebook system.
 
 ## Features
 

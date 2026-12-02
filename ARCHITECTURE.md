@@ -427,7 +427,7 @@ forgivenessData = {
 
 ### Sizing Classes (legacy CSS, not applied at runtime)
 `.size-small` (520px), `.size-medium` (550px), `.size-large` (650px), `.size-xlarge` (800px) are defined in the CSS but nothing in the codebase adds them — `setPopupSizeForInterface()` in `gpa-calculator.js` only removes them and sets inline width via `sizePresets`:
-- `mode-selection` — 295px
+- `mode-selection` — 330px
 - `grade-calculator` — 330px
 - `gpa-calculator` — 330px
 - `gpa-results` — 330px

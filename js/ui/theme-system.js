@@ -8,10 +8,10 @@
 const popupThemes = {
     default: {
         name: 'Default Blue',
-        gradient: 'linear-gradient(to bottom, #0a2540, #145da0, #c6e6ff)',
+        gradient: 'linear-gradient(to bottom, #0a2540, #145da0, #2f7fc8)',
         textColor: '#ffffff',
         buttonPrimary: '#2a7fdc',
-        buttonSecondary: 'rgba(255, 255, 255, 0.9)',
+        buttonSecondary: 'rgba(255, 255, 255, 0.25)',
         inputBg: 'rgba(255, 255, 255, 0.2)',
         gpaButtonColor: 'linear-gradient(to right, #1e3d59, #3b82c4, #5ba3e8)', // Better blue gradient
         isTransparent: false
@@ -50,7 +50,7 @@ const popupThemes = {
     },
     sunset: {
         name: 'Sunset Orange',
-        gradient: 'linear-gradient(to bottom, #ff6b35, #f7931e, #ffcb77)',
+        gradient: 'linear-gradient(to bottom, #e8551f, #f07a1c, #f08a2b)',
         textColor: '#ffffff',
         buttonPrimary: '#ff6b35',
         buttonSecondary: 'rgba(255, 255, 255, 0.25)',
@@ -60,7 +60,7 @@ const popupThemes = {
     },
     ocean: {
         name: 'Ocean Teal',
-        gradient: 'linear-gradient(to bottom, #006d77, #118a9a, #83c5be)',
+        gradient: 'linear-gradient(to bottom, #006d77, #118a9a, #3a9aa0)',
         textColor: '#ffffff',
         buttonPrimary: '#06d6a0',
         buttonSecondary: 'rgba(255, 255, 255, 0.25)',
@@ -262,9 +262,7 @@ function generateThemedCSS(theme) {
             color: ${theme.textColor};
             font-weight: 600;
             font-size: 13px;
-            flex-shrink: 1;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            flex-shrink: 0;
             white-space: nowrap;
         }
         

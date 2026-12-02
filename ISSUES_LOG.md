@@ -143,6 +143,14 @@
 - **Files Changed**: `manifest.json`, `js/core/content-main.js`, `js/core/background.js`, `popup/wrong_page.js`
 - **Lesson**: Never put `?query` in a match pattern for Safari; match the path and gate on `location.href` in JS. To debug Safari's background, POST to a local HTTP server with CORS headers — the system log shows nothing.
 
+### #016 — Unreadable text, clipped title, Escape and Reset surprises
+- **Date**: 2026-12-02
+- **Symptom**: (a) header title showed "Gra…" on the home screen; (b) "Reset All" was white text on a 90% white button in Default Blue, and white text sat on the pale end of the Default Blue, Sunset and Ocean gradients; (c) Escape on the help modal or the Core GPA help overlay also hid the calculator; (d) "Reset All" wiped every what-if change and the undo history with no confirmation; (e) mousedown on a header button started a drag.
+- **Root Cause**: (a) home screen was 295px wide while every other screen was 330px, and the title was allowed to shrink; (b) theme values chosen without checking the text color drawn on them; (c) the global Escape handler only knew three of the five overlays; (d, e) missing guards.
+- **Fix**: home width 330px and title `flex-shrink: 0`; Default Blue `buttonSecondary` 0.25 like the other dark themes and darker gradient ends; Escape handler returns for the help modal and removes the Core GPA overlay; Reset goes through `showInlineConfirm` when there is something to lose; drag ignores `button` targets.
+- **Files Changed**: `js/ui/theme-system.js`, `js/features/gpa-calculator.js`, `js/core/content-main.js`
+- **Lesson**: A new overlay must be added to the Escape handler in `content-main.js`. Check text contrast at both ends of a gradient.
+
 ---
 
 ## Patterns to Watch For

@@ -688,7 +688,14 @@
 
                         // Calculator functionality
                         safeAddListener("fgs-add", "click", handleAdd);
-                        safeAddListener("fgs-reset", "click", clearAll);
+                        safeAddListener("fgs-reset", "click", () => {
+                                // Reset also wipes undo history, so ask when there is something to lose
+                                if (hypotheticals.length || Object.keys(editedScores).length) {
+                                        showInlineConfirm("Remove every what-if change in this class?", clearAll);
+                                } else {
+                                        clearAll();
+                                }
+                        });
                         safeAddListener("fgs-undo", "click", undo);
                         safeAddListener("fgs-redo", "click", redo);
 
@@ -699,6 +706,13 @@
                                         const t = e.target;
                                         const isTyping = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
                                         if (e.key === "Escape" && !isTyping) {
+                                                // The help modal closes itself on Escape; don't also hide the calculator
+                                                if (helpModal && helpModal.style.display !== "none") return;
+                                                const coreHelp = document.getElementById("fgs-core-gpa-help-overlay");
+                                                if (coreHelp) {
+                                                        coreHelp.remove();
+                                                        return;
+                                                }
                                                 const backdrop = document.getElementById("fgs-full-tutorial-backdrop")
                                                         || document.getElementById("fgs-tutorial-backdrop")
                                                         || document.getElementById("fgs-new-features-backdrop");
@@ -1154,6 +1168,7 @@
                         } catch (error) { /* ignore corrupt saved position */ }
                         header.addEventListener("mousedown", function (e) {
                                 try {
+                                        if (e.target.closest("button")) return;
                                         isDragging = true;
                                         const rect = floatingPopup.getBoundingClientRect();
                                         startX = e.clientX;

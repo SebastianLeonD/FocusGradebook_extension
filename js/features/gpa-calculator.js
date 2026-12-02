@@ -2725,7 +2725,7 @@ function setPopupSizeForInterface(interfaceType) {
         if (!popup) return;
 
         const sizePresets = {
-            'mode-selection': { width: '295px', maxHeight: '500px' },
+            'mode-selection': { width: '330px', maxHeight: '500px' },
             'grade-calculator': { width: '330px', maxHeight: '500px' },
             'gpa-calculator': { width: '330px', maxHeight: '500px' },
             'gpa-results': { width: '330px', maxHeight: '500px' }
