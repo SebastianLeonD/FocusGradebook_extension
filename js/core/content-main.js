@@ -688,14 +688,7 @@
 
                         // Calculator functionality
                         safeAddListener("fgs-add", "click", handleAdd);
-                        safeAddListener("fgs-reset", "click", () => {
-                                // Reset also wipes undo history, so ask when there is something to lose
-                                if (hypotheticals.length || Object.keys(editedScores).length) {
-                                        showInlineConfirm("Remove every what-if change in this class?", clearAll);
-                                } else {
-                                        clearAll();
-                                }
-                        });
+                        safeAddListener("fgs-reset", "click", clearAll);
                         safeAddListener("fgs-undo", "click", undo);
                         safeAddListener("fgs-redo", "click", redo);
 

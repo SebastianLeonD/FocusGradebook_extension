@@ -23,6 +23,13 @@
 
 ## Resolved Issues
 
+### #021 — Reset confirmation removed (user preference)
+- **Date**: 2026-12-07
+- **Symptom**: "Remove every what-if change in this class?" prompt on Reset All (added in #018d) was unwanted.
+- **Fix**: Reset All calls `clearAll()` directly again.
+- **Files Changed**: js/core/content-main.js
+- **Lesson**: Don't add confirmation prompts to Reset; the user wants one-click reset.
+
 ### #020 — Edited scores didn't change the weighted grade; added assignments landed in the wrong category
 - **Date**: 2026-12-07
 - **Symptom**: Editing every score to 100% left the weighted grade unchanged. A new hypothetical's category was written into the wrong column.
