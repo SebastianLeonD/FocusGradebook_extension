@@ -23,6 +23,22 @@
 
 ## Resolved Issues
 
+### #020 — Edited scores didn't change the weighted grade; added assignments landed in the wrong category
+- **Date**: 2026-12-07
+- **Symptom**: Editing every score to 100% left the weighted grade unchanged. A new hypothetical's category was written into the wrong column.
+- **Root Cause**: Focus changed the gradebook DOM. (1) `data-field="category_title"` moved from the `<td>` to an inner `<span>`; the td is now `td.category-cell`. (2) A new "Expand View" icon column (`td.dataTable-viewRecordColumn`) has no `<th>`, so the header-index fallback in `getCell()` is off by one and returned the letter-grade cell ("A") as the category. Edits were stored under category "a", which has no weight, so `calculateWeighted()` dropped them.
+- **Fix**: `COLUMN_SELECTORS.category` now tries `td.category-cell` and the `[data-field="category_title"]` child before the header-index fallback.
+- **Files Changed**: js/core/content-utilities.js
+- **Lesson**: The header-index fallback breaks whenever Focus adds a column without a `<th>`. Give every column a class/child selector so the fallback is never the only path. Save the live page (`newPage.html`) to check selectors when Focus updates.
+
+### #019 — Teacher-excluded assignments ("Excluded from Grade") counted in grade
+- **Date**: 2026-10-09
+- **Symptom**: Rows with Focus's red "Excluded from Grade" label (e.g. 28 / 34 diagnostic) were counted in the unweighted calculation and treated as normal scores when edited.
+- **Root Cause**: Exclusion was detected only from score text (`classifyScoreText()` / `EXCLUDED_SCORE_PATTERNS`). This exclusion type keeps a normal score; the signal is a visible `span.grade-excluded-message` in the assignment cell. Focus renders that span on every row with a `hidden` class when not excluded.
+- **Fix**: Added `isRowExcluded(row)` (visible `.grade-excluded-message:not(.hidden)`, never hypothetical rows). OR'd into `wasExcluded` in `parseScoreCell()` and `openScoreEditor()`; `calculateUnweighted()` skips unmodified excluded rows.
+- **Files Changed**: js/calculations/content-calculations.js
+- **Lesson**: Focus signals some states with always-present spans toggled by `.hidden` — always check `:not(.hidden)`, never mere presence.
+
 ### #001 — Class switching not detected when calculator is open
 - **Date**: 2026-03-11
 - **Symptom**: Changing classes in the Focus dropdown while the calculator was open did not reset hypotheticals or recalculate. Old assignments from the previous class remained visible.

@@ -332,7 +332,8 @@ const COLUMN_SELECTORS = {
         points:     { cls: 'td.points-cell' },
         percent:    { cls: 'td.student-percent' },
         grade:      { cls: 'td.student-letter' },
-        category:   { attr: 'td[data-field="category_title"]', altAttr: 'td[data-field="assignment_type_title"]' },
+        // Focus moved data-field="category_title" from the <td> onto an inner <span> (Dec 2026)
+        category:   { cls: 'td.category-cell', attr: 'td[data-field="category_title"]', altAttr: 'td[data-field="assignment_type_title"]', child: '[data-field="category_title"]' },
         comment:    { attr: 'td[data-field="comment"]' },
         resources:  { attr: 'td[data-field="resources"]' },
         lastModified: { child: '[data-field="updated_at"]' }

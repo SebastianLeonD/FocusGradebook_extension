@@ -13,7 +13,7 @@ Fill these into App Store Connect after the first archive is uploaded.
 - **Price**: Free
 - **Content rights**: does not contain third-party content
 
-## Version 1.7.5
+## Version 1.7.6
 
 **Promotional text** (170 max)
 See what your grade would be before the test comes back. Add what-if assignments, edit scores, and project your GPA right inside your Focus gradebook.

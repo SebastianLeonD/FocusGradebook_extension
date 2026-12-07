@@ -66,6 +66,16 @@ function classifyScoreText(text) {
 	return { wasExcluded: false, earned: null, total: null };
 }
 
+/**
+ * True when the teacher excluded the row via Focus's "Excluded from Grade" label
+ * (score cell still shows a normal score like 28 / 34). Focus renders this span on
+ * every row and toggles the `hidden` class, so only a visible one counts.
+ */
+function isRowExcluded(row) {
+	return !!row && !row.classList.contains("hypothetical") &&
+		!!row.querySelector(".grade-excluded-message:not(.hidden)");
+}
+
 const SCORE_COMPARE_EPSILON = 0.0001;
 
 
@@ -267,7 +277,7 @@ function parseScoreCell(row, scoreCell) {
         snapshot.text = rawText;
 
         const classification = classifyScoreText(rawText);
-        snapshot.wasExcluded = classification.wasExcluded;
+        snapshot.wasExcluded = classification.wasExcluded || isRowExcluded(row);
         if (classification.earned !== null) snapshot.earned = classification.earned;
         if (classification.total !== null) snapshot.total = classification.total;
 
@@ -671,6 +681,7 @@ function calculate() {
 					total = edit.modifiedTotal;
 				} else {
 					// Unmodified row — parse from DOM
+					if (isRowExcluded(row)) return;
 					const pointsCell = getCell(row, 'points');
 					if (!pointsCell) return;
 					const raw = (pointsCell.innerText || "").split("/").map(s => s.trim());
@@ -1457,7 +1468,7 @@ function openScoreEditor(cell, rowId, row) {
                     .toUpperCase();
 
                 const classification = classifyScoreText(currentText);
-                wasExcluded = classification.wasExcluded;
+                wasExcluded = classification.wasExcluded || isRowExcluded(row);
                 if (classification.earned !== null) originalEarned = classification.earned;
                 if (classification.total !== null) totalPoints = classification.total;
                 

@@ -3,3 +3,7 @@ advertising-video/
 *.zip
 safari/**/build/
 xcuserdata/
+
+# Saved live Focus pages for tests: real grades and student IDs
+newPage*.html
+tests/node_modules/

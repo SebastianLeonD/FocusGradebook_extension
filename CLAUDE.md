@@ -18,7 +18,7 @@ Every session, follow this order:
 - **UI**: All injected via JS template strings — no separate HTML/CSS for the popup
 - **APIs**: Chrome Extensions API (tabs, runtime, action), Web3Forms (anonymous feedback)
 - **Target site**: Focus Student Information System (`focusschoolsoftware.com`)
-- **Version**: 1.7.5 (published on Chrome Web Store)
+- **Version**: 1.7.6 (published on Chrome Web Store)
 - **Indentation**: Tabs (not spaces)
 
 ## Project Structure
@@ -54,6 +54,7 @@ focus-grade-calculator/
 │   └── ui/
 │       ├── popup-html.js                  # Main popup HTML template (~375 lines)
 │       └── theme-system.js               # 9 themes, CSS generation (~2500 lines)
+├── tests/                                 # jsdom tests: `cd tests && npm install && npm test` (not packaged)
 ├── safari/                                # Xcode wrapper app for Safari (references the files above, no copies)
 └── .claude/
     ├── errors.md                          # AI error log (check before editing)
