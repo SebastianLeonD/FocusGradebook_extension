@@ -141,7 +141,7 @@ Files depend on earlier scripts' globals. Changing this order will break the ext
 
 1. Update `version` in `manifest.json`
 2. Run `node --check` on all JS files
-3. Zip ONLY the extension files: `zip -r focus-grade-calculator-v<version>.zip manifest.json 16.png 32.png 48.png 128.png js popup -x "*.DS_Store"` (never zip the whole directory — `.git/`, `advertising-video/`, docs, and old zips don't belong in the package)
+3. Zip ONLY the extension files into the parent `Extensions/` folder: `zip -r ../focus-grade-calculator-v<version>.zip manifest.json 16.png 32.png 48.png 128.png js popup -x "*.DS_Store"` (never zip the whole directory — `.git/`, `advertising-video/`, docs, and old zips don't belong in the package)
 4. Upload to [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole)
 5. Submit for review
 
