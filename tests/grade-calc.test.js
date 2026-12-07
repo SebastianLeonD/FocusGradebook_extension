@@ -4,15 +4,7 @@
 // (git-ignored, they hold real grades) and they are tested too.
 const { test } = require("node:test");
 const assert = require("node:assert");
-const fs = require("node:fs");
-const path = require("node:path");
-const { JSDOM } = require("jsdom");
-
-const ROOT = path.join(__dirname, "..");
-// Chrome shares top-level `let`s across content scripts; an indirect eval would hide them
-// from later evals, so the test turns them into globals.
-const SCRIPTS = ["js/core/content-utilities.js", "js/calculations/content-calculations.js"]
-	.map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n").replace(/^let /gm, "var ");
+const { load: loadScripts, savedPage } = require("./load");
 
 // Mirrors the live page: an "Expand View" icon column with no <th>, and the
 // category data-field on an inner <span> of td.category-cell. Ungraded (NG) cells are plain text.
@@ -77,16 +69,7 @@ const UNWEIGHTED_ROWS = [
 ];
 
 function load(html, weighted) {
-	const dom = new JSDOM(html, { runScripts: "outside-only" });
-	const w = dom.window;
-	// jsdom has no innerText; the extension relies on it
-	Object.defineProperty(w.HTMLElement.prototype, "innerText", {
-		get() { return this.textContent; },
-		set(v) { this.textContent = v; },
-	});
-	// Saved live pages already carry the extension's markers; start clean
-	w.document.querySelectorAll("[data-fgs-edit-bound]").forEach((el) => el.removeAttribute("data-fgs-edit-bound"));
-	w.eval(SCRIPTS);
+	const w = loadScripts(html, ["js/core/content-utilities.js", "js/calculations/content-calculations.js"]);
 	w.eval(`mode = ${JSON.stringify(weighted ? "weighted" : "unweighted")}; currentClassId = "test";
 		buildColumnIndexMap(); saveOriginalCategoryData(); makeScoresEditable();`);
 	return w;
@@ -155,9 +138,9 @@ test("unweighted: editing every score to full points gives 100%", () => {
 });
 
 for (const [file, weighted] of [["newPage.html", true], ["newPageUnweighted.html", false]]) {
-	const p = path.join(ROOT, file);
-	test(`saved live page ${file}: every score at full points gives 100%`, { skip: !fs.existsSync(p) && "not saved locally" }, () => {
-		const w = load(fs.readFileSync(p, "utf8"), weighted);
+	const html = savedPage(file);
+	test(`saved live page ${file}: every score at full points gives 100%`, { skip: !html && "not saved locally" }, () => {
+		const w = load(html, weighted);
 		editAllToFull(w);
 		assert.match(shownGrade(w, weighted), weighted ? /^100%/ : /Hypothetical: 100%/);
 	});

@@ -311,7 +311,7 @@ chrome.runtime.onMessage("openFloatingCalculator")
 gpaCalculatorData = {
   classes: [],                // Auto-detected from Focus
   selectedClasses: [],        // User-selected for calculation
-  baselineStats: null,        // Current cumulative GPA stats
+  baselineStats: null,        // Focus GPA stats + gpaCredits (QP / GPA, the base for projections; see ISSUES_LOG #022)
   projectedGPAs: {},          // Calculated results
   currentStep: 1,             // Wizard step (1 or 2)
   selectedSemester: 'semester2'  // semester1 | semester2 | fullYear
@@ -493,4 +493,4 @@ Remotion project for the Instagram Reel (1080×1920, 30fps, 21s). It is never zi
 
 ## tests/ (not part of the extension package)
 
-`grade-calc.test.js` loads `content-utilities.js` + `content-calculations.js` into jsdom (top-level `let` → `var` so separate evals share globals, as Chrome's content-script scope does; `innerText` is polyfilled with `textContent`) and drives the real score editor. Fixtures mirror the Dec 2026 Focus DOM: an "Expand View" icon column with no `<th>`, category `data-field` on an inner span, NG cells as plain text. If `newPage.html` (weighted) / `newPageUnweighted.html` exist at the repo root (git-ignored, real grades) they are tested too. Run: `cd tests && npm install && npm test`.
+`gpa.test.js` runs `gpa-calculator.js` on the Grades tab DOM: scraping, BCPS semester letters (2-of-3 rule, exempt exam), baseline `gpaCredits`, and projected GPAs; plus `newPageGPA.html` if saved. `load.js` is the shared jsdom loader. `grade-calc.test.js` loads `content-utilities.js` + `content-calculations.js` into jsdom (top-level `let` → `var` so separate evals share globals, as Chrome's content-script scope does; `innerText` is polyfilled with `textContent`) and drives the real score editor. Fixtures mirror the Dec 2026 Focus DOM: an "Expand View" icon column with no `<th>`, category `data-field` on an inner span, NG cells as plain text. If `newPage.html` (weighted) / `newPageUnweighted.html` exist at the repo root (git-ignored, real grades) they are tested too. Run: `cd tests && npm install && npm test`.

@@ -430,11 +430,18 @@ function extractBaselineGPAStats(forceRetry = true) {
             return;
         }
         
+        // Focus's "credits attempted" can include credits the GPA leaves out (e.g. 22.5 attempted,
+        // GPA 3.2955 = 72.5 QP / 22). The GPA's own denominator is quality points / GPA.
+        const gpaCredits = qualityPointsRaw !== null && cumulativeGPA > 0
+            ? Math.round((qualityPointsRaw / cumulativeGPA) * 100) / 100
+            : (totalCreditsAttempted ?? totalCreditsEarned);
+
         gpaCalculatorData.baselineStats = {
             cumulativeGPA,
             weightedGPA,
             totalCreditsEarned,
             totalCreditsAttempted,
+            gpaCredits,
             qualityPoints,
             asOf
         };
@@ -1430,7 +1437,7 @@ function calculateGPAs() {
         const addedWeightedQualityPoints = totalWeightedPoints;
         
         if (baseline && addedCredits > 0) {
-            const baseCredits = baseline.totalCreditsAttempted ?? baseline.totalCreditsEarned ?? null;
+            const baseCredits = baseline.gpaCredits ?? null;
             const baseQuality = baseline.qualityPoints ??
                 (baseline.cumulativeGPA !== null && baseCredits !== null ? baseline.cumulativeGPA * baseCredits : null);
             if (baseCredits !== null && baseQuality !== null) {
@@ -1691,7 +1698,7 @@ function calculateForgiveness() {
 			return;
 		}
 
-		const baseCredits = baseline.totalCreditsAttempted ?? baseline.totalCreditsEarned ?? null;
+		const baseCredits = baseline.gpaCredits ?? null;
 		const baseQP = baseline.qualityPoints ??
 			(baseline.cumulativeGPA !== null && baseCredits !== null ? baseline.cumulativeGPA * baseCredits : null);
 
@@ -2235,7 +2242,7 @@ function renderResults() {
         const addedCreditsNote = projected.addedCredits > 0
             ? `<div class="fgs-gpa-result-note">Adds ${projected.addedCredits} credit${projected.addedCredits !== 1 ? 's' : ''} (${projected.addedUnweightedQualityPoints.toFixed(2)} quality pts).</div>`
             : '';
-        const baseCredits = baseline ? (baseline.totalCreditsAttempted ?? baseline.totalCreditsEarned ?? null) : null;
+        const baseCredits = baseline ? (baseline.gpaCredits ?? null) : null;
         const combinedCredits = (baseCredits !== null) ? baseCredits + projected.addedCredits : null;
         const creditsDetail = (baseCredits !== null && combinedCredits !== null)
             ? `${formatCredits(baseCredits)} → ${formatCredits(combinedCredits)} credits`

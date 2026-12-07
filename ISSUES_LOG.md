@@ -23,6 +23,14 @@
 
 ## Resolved Issues
 
+### #022 — Projected cumulative GPA divided by the wrong credit count
+- **Date**: 2026-12-07
+- **Symptom**: Projected cumulative/weighted GPA ran low (~0.07 on a real transcript), and the forgiveness simulator used the same wrong base.
+- **Root Cause**: The base credits were Focus's "Total Credits Attempted" (22.5), but Focus's GPA divides by fewer credits: 72.5 QP / 3.2955 = 22 (weighted 4.3409 × 22 = 95.5 exactly). Some attempted credits are not GPA credits.
+- **Fix**: `extractBaselineGPAStats()` stores `gpaCredits = qualityPoints / cumulativeGPA` (rounded to 0.01; falls back to attempted/earned). `calculateGPAs()`, `calculateForgiveness()` and `renderResults()` use it.
+- **Files Changed**: js/features/gpa-calculator.js, tests/gpa.test.js
+- **Lesson**: Derive a denominator from the numbers Focus itself reports (QP / GPA) rather than a separately labeled credit total.
+
 ### #021 — Reset confirmation removed (user preference)
 - **Date**: 2026-12-07
 - **Symptom**: "Remove every what-if change in this class?" prompt on Reset All (added in #018d) was unwanted.
