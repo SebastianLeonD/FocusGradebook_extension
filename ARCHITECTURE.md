@@ -80,6 +80,9 @@ User clicks extension icon
 | `handleClassChange()` | none | `void` | Clears all state, removes hypothetical rows, re-detects mode after 1000ms |
 | `getLetterGrade(percent)` | `number` | `string` | A:>=90, B:>=80, C:>=70, D:>=60, F:<60 |
 | `isValid(earned, total)` | `string, string` | `boolean` | Returns false only if earned or total is "NG" |
+| `logEvent(text)` / `logError(error)` | `string` / `Error` | `void` | Append to `fgsLog` (in-memory ring buffer, 80 lines, cleared on reload). Every former `/* silent */` catch now calls `logError`. Capture-phase click/keydown listeners log interactions inside `FGS_LOG_SCOPE` (popup, `fgs-*` modals, gradebook rows, weighted table) via `describeTarget()` — never typed values or cell text |
+| `maskShape(text)` | `string` | `string` | Cell text with numbers masked (`"#/# #% B"`), for diagnostics |
+| `normLabel(text)` | `string` | `string` | Lowercased, whitespace-collapsed category name. Every weighted-category lookup (`categoryMap`, `originalCategoryData`, hypothetical/edit categories) keys on it |
 | `getCurrentClassKey()` | none | `string` | Priority: `.gb-title` > dropdown text > URL param > fallback |
 | `getNextColorFromTable()` | none | `string` | Returns opposite of first row's color for alternation |
 | `extractCategories()` | none | `string[]` | Gets category names from weighted header. Fallback: `["Tests","Labs & Projects","Quizzes","Classwork & Homework"]` |
@@ -172,6 +175,8 @@ User clicks extension icon
 | `debouncedCalculate()` | Wraps `calculate()` with 100ms debounce |
 | `calculateWeighted()` | Reads category weights from `.student-gb-grades-weighted-grades`, adds hypotheticals, applies score edits, updates category cells |
 | `calculateUnweighted()` | Sums earned/total from all rows, adds hypotheticals, applies score edits, displays result |
+| `rowPoints(row)` | `{earned,total}` or null for an unedited row (NG, excluded, unparseable → null; commas stripped). Shared by `calculateUnweighted()` and `sumCategoryRows()` |
+| `sumCategoryRows(key)` | Original points of one weighted category summed from its rows (edited rows use their stored originals). `calculateWeighted()` falls back to it when the category cell has no "earned/total" text |
 | `getModifiedScores()` | Iterates `editedScores`, computes `{originalEarned, originalTotal, modifiedEarned, modifiedTotal, category, wasExcluded}` for each |
 
 ### Hypothetical Management
@@ -180,12 +185,15 @@ User clicks extension icon
 |----------|-------------|
 | `handleAdd()` | Validates form inputs, creates hypothetical, calls `addRow()` + `calculate()` |
 | `addRow(data)` | Clones a table row, fills with hypothetical data, prepends to table. Assigns unique `data-fgs-row-id` |
-| `deleteSpecificAssignment(rowId)` | Finds row by `data-fgs-row-id`, removes from `hypotheticals` array, saves to undo history (with modified values if score was edited), animates removal |
+| `deleteSpecificAssignment(rowId)` | Finds row by `data-fgs-row-id` and its assignment by `uid`, records a `deleteHypothetical` action with the row's edits (`takeRowEdits()`), animates removal |
 
 ### Score Editing
 
 | Function | Description |
 |----------|-------------|
+| `emptyTableRow()` / `syncEmptyTable()` | Classes with no assignments yet: a blank row cloned from `thead tr.dataTable-filterRow` for `addRow()` to fill, and show/hide of the table vs Focus's "No Assignments Found" message (see ISSUES_LOG #029) |
+| `syncTable()` | Focus redraws the table on sort/filter, dropping our listeners, edits and added rows. This re-binds rows, re-applies `editedScores`, re-inserts added rows from `hypoRowElements`. Runs from the 1.5s class poll and in a capture-phase click listener. Gated by `scoreEditingOn` and by the table's `data-course-period-id` matching the class dropdown |
+| `assignmentKey(row)` | Focus's assignment id (`.assignment-id-holder`) → row id `original-row-a<id>`, stable across redraws; counter ids are only the fallback. `calculateUnweighted()` uses these to keep counting rows a filter hides |
 | `makeScoresEditable()` | Binds click handlers on score/percent/letter cells. Right-click shows reset confirmation |
 | `openScoreEditor(cell, rowId, row)` | Parses score, detects excluded patterns, prompts for total if unknown, calls `continueOpenEditor()` |
 | `continueOpenEditor(cell, rowId, row, earned, total, wasExcluded, snapshot, classKey)` | Creates inline input, stores original in `editedScores`, handles save/cancel/blur |
@@ -197,11 +205,12 @@ User clicks extension icon
 
 | Function | Description |
 |----------|-------------|
-| `undo()` | Pops last `actionHistory` entry. Routes by type: `scoreEdit` → `resetSingleScore()`, `deleteHypothetical` → re-add via `addRow()`, default → remove last hypothetical |
+| `undo()` | Pops last `actionHistory` entry. Routes by type: `scoreEdit` → re-applies the row's previous `scoreEditHistory` state via `applyScoreEdit()` (or `resetSingleScore()` if none), `deleteHypothetical` → re-add via `addRow()` and move its saved edits to the new row id, default → remove the hypothetical whose `uid` the action names |
 | `redo()` | Pops last `actionRedoHistory` entry. Routes: `scoreEdit` → `redoScoreEdit()`, `deleteHypothetical` → `redoDeleteHypothetical()`, default → `redoHypothetical()` |
-| `redoScoreEdit(classKey)` | Restores edited score from `scoreRedoHistory`, rebuilds cell UI |
+| `redoScoreEdit(classKey)` | Re-applies the state in `scoreRedoHistory` (`editData: null` = the edit put the original back) |
+| `applyScoreEdit(rowId, state, row)` | Writes a stored edit state into `editedScores` and rebuilds the score/percent/letter cells |
 | `redoHypothetical(classKey)` | Re-adds assignment from `redoHistory`, restores saved score redo entries with new row ID |
-| `redoDeleteHypothetical(classKey, action)` | Re-deletes the restored assignment |
+| `redoDeleteHypothetical(entry)` | Re-deletes the assignment by `uid`, re-saving its edits into the action entry |
 | `resetSingleScore(rowId, cellOverride, fromUndo)` | Restores cell to original state. If `fromUndo=false`, saves to redo history |
 | `clearAll()` | Removes all hypotheticals + score edits for current class. Calls `restoreOriginalRows()` |
 
@@ -222,9 +231,15 @@ When undoing an 'add' that removes a hypothetical row:
 - Modified earned/total values are captured into the saved assignment
 - When redoing the add, `savedScoreRedos` are restored with the new row's ID
 
+Every hypothetical has a `uid` (set in `handleAdd()`, stored as `tr[data-fgs-uid]`, found with `hypoRow(uid)`). Add/undo-add/delete/redo-delete all match on it, never on earned/total.
+
+Each `scoreEditHistory` entry holds `state`: a copy of `editedScores[rowId]` after that edit, or `null` when the edit put the original value back (that is recorded as an edit too). Undo steps back one value at a time.
+
 When deleting a hypothetical with score edits:
-- Modified earned/total are captured into the `deleteHypothetical` action entry
-- When undoing the delete, `addRow()` uses the modified values
+- `takeRowEdits()` moves its history into the `deleteHypothetical` action (`savedEdits`, `oldRowId`)
+- Undoing the delete re-creates the row, re-keys those entries (and any action entries) to the new row id, and re-applies the last state
+
+Tests: `stress.test.js` (every score format × odd inputs × every editor; invariants only), `gpa-stress.test.js` (all 576 semester combinations and 3000 random class loads against the policy), `monkey.test.js` (random clicks in real Chromium on all three saved pages; `MONKEY_STEPS`, `MONKEY_SEED`), `chrome.js` (shared real-browser launcher). `tests/browser.test.js` runs the unpacked extension in real Chromium on the saved Focus pages (run before every release; skips without the pages or a Playwright Chromium). `tests/fuzz.test.js` runs random add/edit/exclude/delete/undo/redo/reset sessions and checks the shown grade against a model after every step.
 
 ### Data Flow: Score Edit → Recalculation
 
@@ -346,6 +361,8 @@ forgivenessData = {
 
 **Exam Exemption**: If exempt, weight redistributed: each quarter gets 50%.
 
+**Full Year**: `calculateGPAs()` counts each semester's letter separately at half the class's credits (never one averaged letter). The starting semester is picked from the data when the calculator opens (Q3/Q4 grades present → Semester 2, else Semester 1).
+
 ### Weight Bonuses (GPA only)
 - Honors/HON/HNR: +1.0
 - AP/AICE/IB/DE: +2.0 (only if grade is C or higher)
@@ -373,6 +390,8 @@ forgivenessData = {
 
 | Function | Description |
 |----------|-------------|
+| `buildDiagnostics()` | JSON snapshot sent as the `diagnostics` field when `#fgs-feedback-diagnostics` is checked (default on): mode, row counts, columns found, headers, masked score shapes, weighted table (names+weights, scores masked), counts, `fgsLog`. No names or scores — tested in grade-calc.test.js |
+| `openCardModal(title, bodyHTML, modalClass)` | Modal over the page shared by `openNewFeaturesModal()` (✨ New, wide cards) and `openActionsModal()` (💡 What can I do?, `#fgs-actions-btn`, slim `.fgs-modal-slim` with expandable rows; examples are `.fgs-demo-*` HTML, not images). Escape handled in content-main.js |
 | `setupFeedbackSystem()` | Initializes after 500ms delay |
 | `setupFeedbackEvents(retries)` | Binds feedback form handlers, retries up to 5 times |
 | `toggleFeedbackBox()` | Collapse/expand feedback section |

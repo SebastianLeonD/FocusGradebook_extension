@@ -72,7 +72,7 @@ Recommended answers (conservative: declares the optional feedback form).
 
 - **Do you collect data from this app?** Yes
 - **User Content > Other User Content**: collected. Purpose: App Functionality. Linked to the user: No. Used for tracking: No.
-- **Diagnostics > Other Diagnostic Data**: collected (extension version, browser user agent, page domain and path sent with feedback). Purpose: App Functionality. Linked to the user: No. Used for tracking: No.
+- **Diagnostics > Other Diagnostic Data**: collected (extension version, browser user agent, page domain and path sent with feedback; plus, when the "Include diagnostics" box is checked, the page structure with scores masked and a log of recent clicks inside the extension). Purpose: App Functionality. Linked to the user: No. Used for tracking: No.
 - Everything else: not collected.
 
 Apple allows leaving optional feedback forms undeclared when the user can see exactly what is sent. The form also sends the page address and browser version without showing them, so declaring is the safer reading.

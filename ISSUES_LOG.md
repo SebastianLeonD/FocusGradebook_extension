@@ -23,6 +23,63 @@
 
 ## Resolved Issues
 
+### #029 — Can't add an assignment to a class with no assignments yet
+- **Date**: 2026-12-14
+- **Symptom**: Early in the quarter, before a teacher posts anything, Add Assignment did nothing, silently. Opening the calculator also warned "No Points column detected".
+- **Root Cause**: `addRow()` builds a new row by cloning the table's first row and returned when there was none. `handleAdd()` had already stored the assignment, leaving a phantom. `saveOriginalRows()` skipped empty tables, so the first added row was later saved as an "original" and Reset All brought it back.
+- **Fix**: `emptyTableRow()` builds a blank row from the table's filter row (same columns and classes). `syncEmptyTable()` hides Focus's "No Assignments Found" and un-hides the table while added rows exist, then puts both back. `saveOriginalRows()` saves an empty table and never saves `.hypothetical` rows. The launch toast now says the class is empty. `syncEmptyTable()` checks every ancestor up to `<body>` (on the live site the whole assignments area is hidden, not just the table). `saveOriginalRows()` re-saves whenever the class is untouched, so Reset All never restores a copy taken before Focus filled or redrew the table.
+- **Files Changed**: js/calculations/content-calculations.js, js/core/content-main.js, js/core/content-utilities.js, tests/browser.test.js
+- **Lesson**: Confirmed working by the owner on a live empty class (NC Study Hall) on 2026-12-14. A snapshot taken at page load goes stale; take it at the last moment nothing has been changed.
+
+### #028 — Stress-test and policy-research findings
+- **Date**: 2026-12-14
+- **Symptom / Root Cause / Fix**: (a) GPA grade cells: "INC" and "NC" were read as a C (regex took the last A–F character anywhere) → the letter must now stand alone. (b) Weighted classes: a category could go negative, showing e.g. "-9%", when an edited row wasn't part of Focus's category total → categories clamp at 0. (c) Disclaimer cited "Policy 6000.1"; it was renumbered Policy 4000.
+- **Verified against Policy 4000 (rev. 9/14/2021, Appendix C)**: quarter/exam point table, semester cutoffs, 37.5/37.5/25 weights, pass = both quarters or one quarter + exam, half credit per semester, unweighted scale without plus grades, weighted scale with plus grades, +1 Honors/Pre-AP/Pre-AICE/Pre-IB, +2 AP/AICE/IB/DE, bonus only for C or above, EOC 15/15/10/15/15/30.
+- **Open (owner decision)**: the policy says forgiven grades are excluded from BOTH GPAs ("all high school courses ... not forgiven"); the forgiveness simulator keeps the old grade in the weighted GPA. The policy has no 3-use cap (only "one time per course"). AP/AICE/IB bonus drops to +1 if the student skips the exam. Exam-exempt scaling (quarters × 32/24) is not in the policy text.
+- **Files Changed**: js/features/gpa-calculator.js, js/calculations/content-calculations.js, tests/stress.test.js, tests/gpa-stress.test.js, tests/monkey.test.js, tests/chrome.js
+- **Lesson**: Invariant tests (no logged error, no NaN, Reset restores the table) find different bugs than model tests. Verify a new test can fail by breaking the code once.
+
+### #027 — GPA calculator: wrong starting semester, full-year averaging, forgiveness grade source
+- **Date**: 2026-12-14
+- **Symptom**: (a) In first semester the GPA calculator opened on "Semester 2" with every Q3/Q4 box empty. (b) Full Year turned each class into ONE averaged letter for the whole credit, and any semester failing the 2-of-3 rule made the whole year an F (S1 A + S2 F counted as 0.0, not 2.0). (c) Forgiveness simulator recomputed prior semester grades from quarters even when Focus shows the posted S1/S2 grade. (d) Class list scrolled visibly under the see-through sticky header; pass/fail and projected-GPA colors were low-contrast on dark themes; the semester-grade box overflowed its card.
+- **Root Cause**: (a) `selectedSemester` hard-coded to `semester2`. (b) `calculateGPAs()` used `bcpsFullYearAnalysis().semesterLetter`. (c) computed grade took precedence over the `mp_s1`/`mp_s2` column. (d) header background `rgba(0,0,0,.15)`; fixed green/red; `width:100%` without `box-sizing`.
+- **Fix**: (a) `fgs-gpa-go-calc` picks Semester 2 only if a class has Q3/Q4/S2 grades. (b) Full year adds each semester's letter at half the class's credits. (c) Posted semester grade wins. (d) solid header from the theme's first gradient color; theme-aware colors; `box-sizing`.
+- **Files Changed**: js/features/gpa-calculator.js, js/core/content-main.js, js/ui/theme-system.js, tests/gpa.test.js, tests/browser.test.js
+- **Lesson**: Transcript GPA is built from semester grades; never average two semesters into one letter.
+
+### #026 — First score edited after switching class shows no hypothetical grade
+- **Date**: 2026-12-14
+- **Symptom**: Edit a score in class A, pick class B in Focus's dropdown, edit a score: the cell turns red but no grade appears. A second edit shows a grade that ignores the first. Reproduced on the published 1.7.6 in real Chromium; likely a main cause of the "no hypothetical score" reports (#025).
+- **Root Cause**: `handleClassChange()` reset all state except `lastClassKey`. The next `calculate()` saw `lastClassKey !== classKey` and wiped `editedScores`, deleting the edit just made.
+- **Fix**: `handleClassChange()` sets `lastClassKey = null`.
+- **Files Changed**: js/core/content-utilities.js, tests/browser.test.js
+- **Lesson**: Two places reset per-class state; they must agree. `tests/browser.test.js` now runs the real extension through every reported dead end. Run it before each release.
+
+### #025 — "No hypothetical score showing up even if I put my grade into the column"
+- **Date**: 2026-12-14
+- **Symptom**: Recurring report (1.7.6, Broward, Mac Chrome). No error, no grade.
+- **Root Cause**: Which one hit this user is unconfirmed. Running the extension in real Chromium on the saved pages showed dead ends with no message: (1) clicking a score before "Calculate grades" does nothing; (2) after the table rows are replaced (sort/filter — simulated, Focus's own JS wasn't run) every click handler is gone and the grade goes stale; (3) Focus's filter boxes sit directly above the Points column, so a typed grade just filters the table, and in unweighted classes only visible rows counted, so the estimate became that one assignment's grade.
+- **Fix**: toasts for (1) and (3); `syncTable()` + assignment-id row ids for (2); unweighted total includes filtered-out rows; "What can I do?" button in the Add Assignment form opens a modal.
+- **Files Changed**: js/calculations/content-calculations.js, js/core/content-utilities.js, js/core/content-main.js, js/ui/popup-html.js, js/ui/theme-system.js, js/features/gpa-calculator.js, tests/fuzz.test.js
+- **User preference**: the grade stays on the Focus page only. A copy inside the popup was tried and rejected (2026-12-14).
+- **Lesson**: jsdom unit tests call functions directly and miss "user clicked before the feature was on". Load the unpacked extension in real Chromium against a saved page for UI reports. Strip `data-fgs-*`/`data-original-*` markers from saved pages first, or cells look already bound.
+
+### #024 — Undo/redo and grade bugs found by the fuzz test
+- **Date**: 2026-12-11
+- **Symptom**: Random action sessions (`tests/fuzz.test.js`) showed wrong hypothetical grades after: (a) exclude a score then type 0; (b) editing one score twice then Undo (jumped to the original, and the next Undo did nothing); (c) edit a hypothetical, delete it, Undo, Undo (edit couldn't be undone); (d) two hypotheticals with the same points — delete/undo removed the wrong one; (e) grades exactly on .5 (e.g. 37.5%) rounded down.
+- **Root Cause**: (a) `checkAndRestoreOriginal()` treated "0" as unchanged because an excluded row stores modified 0/0, so the row stayed 0/0. (b) Undo of a score edit always called `resetSingleScore()` (back to original); history entries stored no value. (c) Delete purged the row's edit history and baked the edited score into the "original". (d) Hypotheticals were matched by earned/total. (e) `Math.round(0.375 * 100)` = 37 because of float error.
+- **Fix**: no "unchanged" shortcut after an exclusion; history entries store `state` and undo re-applies the previous one (`applyScoreEdit()`); typing the original back is a recorded edit; hypotheticals carry a `uid`; delete saves edits (`takeRowEdits()`) and undo re-keys them to the new row; `roundPercent()` trims float noise. Removed the stale legacy `redoHistory` push on delete.
+- **Files Changed**: js/calculations/content-calculations.js, tests/fuzz.test.js
+- **Lesson**: Undo must restore the previous value, not the original. Identify rows by an id, never by their numbers. Fuzz against a model after any undo/redo change: `FUZZ_RUNS=250 FUZZ_FROM=<n> node --test fuzz.test.js`.
+
+### #023 — Hypothetical grade not updating / equal to the one assignment (user reports, Dec 8–10)
+- **Date**: 2026-12-11
+- **Symptom**: Feedback on 1.7.6: entering a score showed no hypothetical change; "estimated grade became the assignment's grade"; "can't put into Test"; on Windows, Enter in the score editor just deselected it.
+- **Root Cause** (no live repro; fixed the fragile paths found in code): (1) `calculateWeighted()` read a category's base only via `/^([0-9.]+)\/([0-9.]+)/` on the category cell — a percent-only cell or "1,026/1,030" parsed as 0/0, so that category became just the hypothetical. (2) Category keys used `innerText.trim().toLowerCase()` for the table but the dropdown value is `textContent.trim()`; in Chrome innerText collapses inner whitespace, so a wrapped multi-word header never matched and the hypothetical was silently dropped. (3) Enter called `input.blur()` and relied on the blur event to save; clicking inside the open editor re-opened it and reset the typed value.
+- **Fix**: `normLabel()` for every category key; comma-tolerant base regex with `sumCategoryRows()` fallback; `saveOriginalCategoryData()` called at the top of `calculateWeighted()` (idempotent); Enter calls the save directly (once-guarded, `stopPropagation` so Focus never sees it) in the score/percent/letter editors; clicks on the editor input no longer re-open it.
+- **Files Changed**: js/core/content-utilities.js, js/calculations/content-calculations.js, tests/grade-calc.test.js
+- **Lesson**: Never key lookups on `innerText` on one side and `textContent` on the other; jsdom can't show the difference (its innerText = textContent). Don't route a save through a blur you trigger yourself.
+
 ### #022 — Projected cumulative GPA divided by the wrong credit count
 - **Date**: 2026-12-07
 - **Symptom**: Projected cumulative/weighted GPA ran low (~0.07 on a real transcript), and the forgiveness simulator used the same wrong base.

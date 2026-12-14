@@ -62,6 +62,8 @@ function getPopupHTML() {
 
                 <div class="fgs-edit-tip" id="fgs-edit-tip">Click on any Points, Percent, or Grade cell in the table to edit it directly.</div>
 
+                <button type="button" class="fgs-actions-btn" id="fgs-actions-btn">💡 What can I do?</button>
+
                 <input type="text" id="fgs-name" placeholder="Assignment Name (optional)" class="fgs-input" aria-label="Assignment Name" />
                 <input type="number" id="fgs-earned" placeholder="Points Earned" class="fgs-input" min="0" step="any" aria-label="Points Earned" aria-required="true" />
                 <input type="number" id="fgs-total" placeholder="Points Possible" class="fgs-input" min="0" step="any" aria-label="Points Possible" aria-required="true" />
@@ -366,6 +368,9 @@ function getPopupHTML() {
                         <option value="Other">💬 Other</option>
                     </select>
                     <textarea id="fgs-feedback-text" class="fgs-feedback-textarea" placeholder="Found a bug? Have a suggestion? Type your message here..." rows="2" maxlength="1000"></textarea>
+                    <label class="fgs-feedback-diagnostics" title="Sends what the extension detected on this page (column layout, score formats with every number hidden), errors it hit, and the buttons you clicked. Never your grades, names, classes, or anything you typed." style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.8;margin:4px 0;">
+                        <input type="checkbox" id="fgs-feedback-diagnostics" checked> Include diagnostics to help fix bugs (no grades or names)
+                    </label>
                     <div class="fgs-feedback-actions">
                         <button id="fgs-send-feedback" class="fgs-feedback-send" disabled><span aria-hidden="true">📧</span> Send</button>
                         <span id="fgs-feedback-counter" class="fgs-feedback-counter" aria-hidden="true" style="font-size:11px;opacity:0.6;margin-left:auto;">0/1000</span>

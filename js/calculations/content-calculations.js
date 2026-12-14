@@ -239,7 +239,7 @@ function hasActiveScoreEditsForClass(classKey) {
             return false;
         });
     } catch (error) {
-        /* silent */
+        logError(error);
         return false;
     }
 }
@@ -317,7 +317,7 @@ function parseScoreCell(row, scoreCell) {
         snapshot.wasExcluded = snapshot.wasExcluded || !totalIsValid;
         return snapshot;
     } catch (error) {
-        /* silent */
+        logError(error);
         return {
             html: scoreCell.innerHTML,
             text: scoreCell.textContent.trim(),
@@ -337,7 +337,7 @@ function captureOriginalScoreSnapshot(row, scoreCell, rowId) {
         originalScoreSnapshots[rowId] = snapshot;
         return snapshot;
     } catch (error) {
-        /* silent */
+        logError(error);
         return null;
     }
 }
@@ -390,12 +390,18 @@ function handleAdd() {
             return;
         }
 
+        if (!document.querySelector(".grades-grid.dataTable tbody tr") && !emptyTableRow()) {
+            showToast("This class has no assignments yet and its table couldn't be read, so nothing was added. Please send feedback so it can be fixed.", "warning", 7000);
+            return;
+        }
+
         const data = {
             earned: parsedEarned,
             total: parsedTotal,
             category: category,
             name: name,
-            classKey: getCurrentClassKey()
+            classKey: getCurrentClassKey(),
+            uid: `h${Date.now()}-${hypotheticals.length}-${Math.random().toString(36).slice(2, 7)}`
         };
         
         // Use smart color detection
@@ -404,7 +410,7 @@ function handleAdd() {
         redoHistory = redoHistory.filter((r) => r.classKey !== getCurrentClassKey());
         actionRedoHistory = actionRedoHistory.filter((r) => r.classKey !== getCurrentClassKey());
         hypotheticals.push(data);
-        actionHistory.push({ type: 'hypothetical', classKey: getCurrentClassKey(), timestamp: Date.now() });
+        actionHistory.push({ type: 'hypothetical', classKey: getCurrentClassKey(), uid: data.uid, timestamp: Date.now() });
         addRow(data);
         calculate();
         
@@ -423,7 +429,7 @@ function handleAdd() {
         }, 200);
         
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
     
@@ -434,6 +440,7 @@ function handleAdd() {
     
 function calculate() {
         try {
+                syncEmptyTable();
                 // Clear edited scores if class has changed
                 const classKey = getCurrentClassKey();
                 if (lastClassKey !== null && lastClassKey !== classKey) {
@@ -461,7 +468,7 @@ function calculate() {
                         calculateUnweighted();
                 }
         } catch (error) {
-                /* silent */
+                logError(error);
         }
     }
 
@@ -494,32 +501,29 @@ function calculate() {
         const percentRow = rows[1]?.querySelectorAll("td");
         const labelRow = rows[0]?.querySelectorAll("td");
         const scoreRow = rows[2]?.querySelectorAll("td");
-        if (!percentRow || !labelRow || !scoreRow) return;
+        if (!percentRow || !labelRow || !scoreRow) {
+            logEvent("weighted table unreadable");
+            return;
+        }
+        saveOriginalCategoryData(); // no-op once saved; covers a calculator opened before the table loaded
         const originalData = originalCategoryData[classKey];
         
         
         // Extract category weights and ORIGINAL scores from saved data
         for (let i = 1; i < percentRow.length - 1; i++) {
             try {
-                const label = labelRow[i]?.innerText?.trim();
+                const label = normLabel(labelRow[i]?.innerText);
                 const weight = parseFloat(percentRow[i]?.innerText?.replace("%", "").trim());
                 
                 if (label && !isNaN(weight)) {
-                    categoryMap[label.toLowerCase()] = { 
-                        weight, 
-                        earned: 0, 
-                        total: 0, 
-                        hasHypotheticals: false
-                    };
-                    
-                    const originalCellData = originalData?.[label.toLowerCase()];
-                    if (originalCellData && originalCellData.originalText) {
-                        const originalText = originalCellData.originalText.trim();
-                        const scoreMatch = originalText.match(/^([0-9.]+)\/([0-9.]+)/);
-                        if (scoreMatch) {
-                            categoryMap[label.toLowerCase()].earned = parseFloat(scoreMatch[1]);
-                            categoryMap[label.toLowerCase()].total = parseFloat(scoreMatch[2]);
-                        }
+                    const entry = categoryMap[label] = { weight, earned: 0, total: 0, hasHypotheticals: false };
+                    const originalText = (originalData?.[label]?.originalText || "").replace(/,/g, "");
+                    const scoreMatch = originalText.match(/([0-9.]+)\s*\/\s*([0-9.]+)/);
+                    if (scoreMatch) {
+                        entry.earned = parseFloat(scoreMatch[1]);
+                        entry.total = parseFloat(scoreMatch[2]);
+                    } else {
+                        Object.assign(entry, sumCategoryRows(label));
                     }
                 }
             } catch (error) { /* skip category */ }
@@ -530,7 +534,7 @@ function calculate() {
         const classHypotheticals = hypotheticals.filter(h => h.classKey === classKey);
         classHypotheticals.forEach((hypo) => {
             try {
-                const category = hypo.category?.toLowerCase();
+                const category = normLabel(hypo.category);
                 if (!category || !categoryMap[category]) return;
 
                 // Hypothetical assignments have earned and total properties directly
@@ -569,6 +573,10 @@ function calculate() {
         });
         
         
+        // A category can't go below zero (a row Focus left out of its category total, e.g. a dropped
+        // lowest score, would otherwise subtract points that were never in it)
+        Object.values(categoryMap).forEach((c) => { c.earned = Math.max(0, c.earned); c.total = Math.max(0, c.total); });
+
         // Calculate final weighted grade
         let final = 0;
         let usedWeightSum = 0;
@@ -585,13 +593,13 @@ function calculate() {
         }
         
         const finalPercent = usedWeightSum > 0
-            ? Math.round((final / (usedWeightSum / 100)) * 100)
+            ? roundPercent(final / (usedWeightSum / 100))
             : 0;
         
         updateCategoryCells(categoryMap);
         showWeightedGrade(finalPercent, getLetterGrade(finalPercent));
     } catch (error) {
-        /* silent */
+        logError(error);
     }
         }
     
@@ -611,8 +619,8 @@ function calculate() {
                 const originalData = originalCategoryData[classKey];
                 for (let i = 1; i < labelRow.length - 1; i++) {
                         try {
-                                const label = labelRow[i]?.innerText?.trim();
-                                const categoryData = categoryMap[label?.toLowerCase()];
+                                const label = normLabel(labelRow[i]?.innerText);
+                                const categoryData = categoryMap[label];
                                if (label && categoryData && scoreRow[i]) {
     const { earned, total, hasHypotheticals } = categoryData;
     const cell = scoreRow[i];
@@ -620,7 +628,7 @@ function calculate() {
     if (hasHypotheticals) {
         const percent = total > 0 ? Math.round((earned / total) * 100) : earned > 0 ? 100 : 0;
         const letter = getLetterGrade(percent);
-        const originalCellData = originalData?.[label.toLowerCase()];
+        const originalCellData = originalData?.[label];
         if (originalCellData) {
             cell.style.height = originalCellData.originalHeight || "auto";
             cell.style.maxHeight = originalCellData.originalMaxHeight !== "none" ? originalCellData.originalMaxHeight : originalCellData.originalHeight;
@@ -641,7 +649,7 @@ function calculate() {
     } else {
         // No hypotheticals for this category, restore original if modified
         if (cell.getAttribute('data-fgs-modified') === 'true') {
-            const cellData = originalData?.[label.toLowerCase()];
+            const cellData = originalData?.[label];
             if (cellData) {
                 cell.innerHTML = cellData.originalHTML;
                 ["height", "maxHeight", "minHeight", "padding", "margin", "whiteSpace", "overflow", "verticalAlign", "boxSizing", "lineHeight", "fontSize"].forEach((prop) => {
@@ -654,13 +662,44 @@ function calculate() {
 }
                         } catch (error) { /* skip cell */ }
                 }
-        } catch (error) { /* silent */ }
+        } catch (error) { logError(error); }
     }
     
+// Fraction → whole percent. Trims float noise first so 0.375 (stored as 0.37499999…) rounds to 38, not 37.
+function roundPercent(fraction) {
+	return Math.round(Number((fraction * 100).toFixed(6)));
+}
+
+// Earned/total Focus shows for an unedited row, or null when it doesn't count (NG, excluded, no points)
+function rowPoints(row) {
+	if (isRowExcluded(row)) return null;
+	const pointsCell = getCell(row, 'points');
+	if (!pointsCell) return null;
+	const raw = (pointsCell.innerText || "").replace(/,/g, "").split("/").map(s => s.trim());
+	if (!isValid(raw[0], raw[1])) return null;
+	const earned = raw[0].toUpperCase() === "Z" ? 0 : parseFloat(raw[0]);
+	const total = parseFloat(raw[1]);
+	return Number.isFinite(earned) && Number.isFinite(total) ? { earned, total } : null;
+}
+
+// Original points of one weighted category, summed from its gradebook rows.
+// Used when the category cell shows no "earned/total" (percent-only categories).
+function sumCategoryRows(key) {
+	const sum = { earned: 0, total: 0 };
+	document.querySelectorAll(".grades-grid.dataTable tbody tr:not(.hypothetical)").forEach((tr) => {
+		if (normLabel(getCell(tr, 'category')?.textContent) !== key) return;
+		const edit = editedScores[tr.getAttribute("data-original-row-id")];
+		const p = edit ? (edit.wasExcluded ? null : { earned: edit.originalEarned, total: edit.total }) : rowPoints(tr);
+		if (p && p.total > 0) { sum.earned += p.earned; sum.total += p.total; }
+	});
+	return sum;
+}
+
 	function calculateUnweighted() {
 	try {
 		const rows = [...document.querySelectorAll(".grades-grid.dataTable tbody tr")];
 		let totalEarned = 0, totalPossible = 0;
+		const seen = new Set();
 
 		rows.forEach((row, index) => {
 			try {
@@ -671,6 +710,7 @@ function calculate() {
 						? `hypothetical-row-${row.getAttribute("data-fgs-row-id") || index}`
 						: `original-row-${index}`);
 
+				seen.add(rowId);
 				const edit = editedScores[rowId];
 				let earned, total;
 
@@ -680,14 +720,9 @@ function calculate() {
 					earned = edit.modifiedEarned;
 					total = edit.modifiedTotal;
 				} else {
-					// Unmodified row — parse from DOM
-					if (isRowExcluded(row)) return;
-					const pointsCell = getCell(row, 'points');
-					if (!pointsCell) return;
-					const raw = (pointsCell.innerText || "").split("/").map(s => s.trim());
-					if (!isValid(raw[0], raw[1])) return;
-					earned = raw[0].toUpperCase() === "Z" ? 0 : parseFloat(raw[0]);
-					total = parseFloat(raw[1]);
+					const p = rowPoints(row);
+					if (!p) return;
+					({ earned, total } = p);
 				}
 
 				if (Number.isFinite(earned) && Number.isFinite(total) && total > 0) {
@@ -699,16 +734,25 @@ function calculate() {
 			} catch (error) { /* skip row */ }
 		});
 
+		// Assignments a Focus filter is hiding still count toward the grade
+		Object.entries(originalScoreSnapshots).forEach(([rowId, snapshot]) => {
+			if (!rowId.startsWith("original-row-a") || seen.has(rowId)) return;
+			const edit = editedScores[rowId]?.modified ? editedScores[rowId] : null;
+			if (edit ? edit.userExcluded : snapshot.wasExcluded) return;
+			totalEarned += edit ? edit.modifiedEarned : snapshot.earned;
+			totalPossible += edit ? edit.modifiedTotal : snapshot.total;
+		});
+
 		if (totalEarned < 0) totalEarned = 0;
 		if (totalPossible < 0) totalPossible = 0;
 
 		const finalPercent = totalPossible > 0
-			? Math.round((totalEarned / totalPossible) * 100)
+			? roundPercent(totalEarned / totalPossible)
 			: 0;
 
 		showGrade(finalPercent, getLetterGrade(finalPercent));
 	} catch (error) {
-		/* silent */
+		logError(error);
 	}
 }
     
@@ -751,7 +795,7 @@ function calculate() {
                         } catch (error) { /* skip */ }
                 }
         } catch (error) {
-                /* silent */
+                logError(error);
         }
     }
     
@@ -774,7 +818,7 @@ function calculate() {
                         container.appendChild(span);
                 }
         } catch (error) {
-                /* silent */
+                logError(error);
         }
     }
     
@@ -790,7 +834,7 @@ function addRow(data) {
                 
                 saveOriginalRows();
                 const table = document.querySelector(".grades-grid.dataTable tbody");
-                const baseRow = table?.querySelector("tr");
+                const baseRow = table?.querySelector("tr") || emptyTableRow();
                 if (!table || !baseRow) {
                         return;
                 }
@@ -803,6 +847,7 @@ function addRow(data) {
                 // Generate unique ID for this row
                 const rowId = `fgs-hypo-row-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
                 clone.setAttribute("data-fgs-row-id", rowId);
+                clone.setAttribute("data-fgs-uid", data.uid);
                 
                 const earned = data.earned;
                 const total = data.total;
@@ -935,11 +980,13 @@ function addRow(data) {
                 }, 100);
 
                 table.insertBefore(clone, table.firstChild);
+                hypoRowElements.set(data.uid, clone);
+                syncEmptyTable();
                 
                 // Update nextRowColor for the next addition
                 nextRowColor = getNextColorFromTable();
         } catch (error) {
-                /* silent */
+                logError(error);
         }
 }
 /**
@@ -948,230 +995,29 @@ function addRow(data) {
  */
 function deleteSpecificAssignment(rowId) {
         try {
-                
-                // Find the row element
                 const rowElement = document.querySelector(`[data-fgs-row-id="${rowId}"]`);
-                if (!rowElement) {
-                        return;
-                }
-                
-                // METHOD 1: Try to get assignment data from data attribute (most reliable)
-                const nameCell = getCell(rowElement, 'assignment');
-                let earned = null;
-                let total = null;
+                if (!rowElement) return;
 
-                if (nameCell && nameCell.hasAttribute('data-assignment-info')) {
-                        try {
-                                const assignmentData = JSON.parse(nameCell.getAttribute('data-assignment-info'));
-                                earned = assignmentData.earned;
-                                total = assignmentData.total;
-                        } catch (e) {
-                        }
-                }
-
-                // METHOD 2: Fallback to parsing the score cell
-                if (earned === null || total === null) {
-                        const scoreCell = getCell(rowElement, 'points');
-                        
-                        if (!scoreCell) {
-                                return;
-                        }
-                        
-                        // Get all text content from the score cell
-                        const scoreText = scoreCell.textContent.trim();
-                        
-                        // Try to extract numbers from the text
-                        const numbers = scoreText.match(/(\d+\.?\d*)/g);
-                        
-                        if (numbers && numbers.length >= 2) {
-                                earned = parseFloat(numbers[0]);
-                                total = parseFloat(numbers[1]);
-                        } else if (numbers && numbers.length === 1) {
-                                // Special case: only one number found (like "/23")
-                                // Try to determine if it's earned or total
-                                if (scoreText.startsWith('/')) {
-                                        earned = 0;
-                                        total = parseFloat(numbers[0]);
-                                } else {
-                                        earned = parseFloat(numbers[0]);
-                                        total = parseFloat(numbers[0]); // Assume same
-                                }
-                        }
-                }
-                
-                // METHOD 3: Last resort - search hypotheticals array by row ID pattern
-                if ((earned === null || total === null) && rowId) {
-                        const classKey = getCurrentClassKey();
-                        
-                        // Try to find by matching recent additions for this class
-                        const recentAssignments = hypotheticals
-                                .filter(h => h.classKey === classKey)
-                                .slice(-10); // Last 10 additions
-                        
-                        if (recentAssignments.length > 0) {
-                                // Use the first match as a fallback
-                                const fallbackAssignment = recentAssignments[recentAssignments.length - 1];
-                                earned = fallbackAssignment.earned;
-                                total = fallbackAssignment.total;
-                        }
-                }
-                
-                // If we still don't have the data, we can't proceed
-                if (earned === null || total === null) {
-                        
-                        // BUT - we can still try to delete by just removing the most recent hypothetical
-                        const classKey = getCurrentClassKey();
-                        const classHypotheticals = hypotheticals.filter(h => h.classKey === classKey);
-                        
-                        if (classHypotheticals.length > 0) {
-                                const lastAssignment = classHypotheticals[classHypotheticals.length - 1];
-                                const globalIndex = hypotheticals.indexOf(lastAssignment);
-                                
-                                
-                                if (globalIndex !== -1) {
-                                        hypotheticals.splice(globalIndex, 1);
-                                        redoHistory.push({
-                                                assignment: { ...lastAssignment },
-                                                classKey: classKey,
-                                                nextRowColor: nextRowColor
-                                        });
-
-                                        // Capture modified values if the score was edited
-                                        const savedAssignment = { ...lastAssignment };
-                                        const deletedRowId1 = getRowId(rowElement);
-                                        if (deletedRowId1 && editedScores[deletedRowId1]) {
-                                                const edit = editedScores[deletedRowId1];
-                                                if (Number.isFinite(edit.modifiedEarned)) savedAssignment.earned = edit.modifiedEarned;
-                                                if (Number.isFinite(edit.modifiedTotal)) savedAssignment.total = edit.modifiedTotal;
-                                        }
-
-                                        // Add to unified action history
-                                        actionHistory.push({
-                                                type: 'deleteHypothetical',
-                                                classKey: classKey,
-                                                deletedAssignment: savedAssignment,
-                                                timestamp: Date.now()
-                                        });
-                                        actionRedoHistory = actionRedoHistory.filter(a => a.classKey !== classKey);
-
-                                        // Remove the row
-                                        rowElement.style.transition = 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)';
-                                        rowElement.style.transform = 'translateX(-100%)';
-                                        rowElement.style.opacity = '0';
-
-                                        setTimeout(() => {
-                                                rowElement.remove();
-
-                                                // Clean up score edit history for this row
-                                                const deletedRowId = deletedRowId1;
-                                                if (deletedRowId) {
-                                                        scoreEditHistory = scoreEditHistory.filter(e => e.rowId !== deletedRowId);
-                                                        scoreRedoHistory = scoreRedoHistory.filter(r => r.rowId !== deletedRowId);
-                                                        if (editedScores[deletedRowId]) {
-                                                                delete editedScores[deletedRowId];
-                                                        }
-                                                }
-
-                                                const remainingHypotheticals = hypotheticals.filter(h => h.classKey === classKey);
-                                                if (remainingHypotheticals.length > 0) {
-                                                        calculate();
-                                                } else {
-                                                        clearDisplays();
-                                                        if (mode === "weighted") {
-                                                                restoreOriginalCategoryData();
-                                                        }
-                                                }
-                                                nextRowColor = getNextColorFromTable();
-                                        }, 300);
-                                        
-                                        return;
-                                }
-                        }
-                        
-                        showToast("Unable to delete this assignment. Please try using Reset All instead.", "warning");
-                        return;
-                }
-                
                 const classKey = getCurrentClassKey();
+                const index = hypotheticals.findIndex(h => h.uid === rowElement.getAttribute("data-fgs-uid"));
+                if (index === -1) return;
+                const deletedAssignment = hypotheticals.splice(index, 1)[0];
 
-                const findAssignmentIndex = () => {
-                        const exactIndex = hypotheticals.findIndex(h => h.classKey === classKey && h.earned === earned && h.total === total);
-                        if (exactIndex !== -1) {
-                                return exactIndex;
-                        }
-
-                        const fuzzyIndex = hypotheticals.findIndex(h => h.classKey === classKey && nearlyEqual(h.earned, earned) && nearlyEqual(h.total, total));
-                        if (fuzzyIndex !== -1) {
-                                return fuzzyIndex;
-                        }
-
-                        return -1;
-                };
-
-                const classHypotheticals = hypotheticals.filter(h => h.classKey === classKey);
-                let assignmentIndex = findAssignmentIndex();
-
-                if (assignmentIndex === -1 && classHypotheticals.length > 0) {
-                        // As a final fallback, match by stored metadata (name/order) if available
-                        const dataInfo = nameCell?.getAttribute?.('data-assignment-info');
-                        if (dataInfo) {
-                                try {
-                                        const parsed = JSON.parse(dataInfo);
-                                        const infoMatch = hypotheticals.findIndex(h => h.classKey === classKey && h.name === parsed.name && nearlyEqual(h.total, parsed.total));
-                                        if (infoMatch !== -1) {
-                                                assignmentIndex = infoMatch;
-                                        }
-                                } catch (_) { /* ignore */ }
-                        }
-
-                        if (assignmentIndex === -1) {
-                                const fallbackAssignment = classHypotheticals[classHypotheticals.length - 1];
-                                assignmentIndex = hypotheticals.indexOf(fallbackAssignment);
-                        }
-                }
-
-                if (assignmentIndex === -1) {
-                        return;
-                }
-                
-                const deletedAssignment = hypotheticals[assignmentIndex];
-
-                // Capture modified values if the score was edited before deletion
-                const savedAssignment = { ...deletedAssignment };
-                const deletedRowId = getRowId(rowElement);
-                if (deletedRowId && editedScores[deletedRowId]) {
-                        const edit = editedScores[deletedRowId];
-                        if (Number.isFinite(edit.modifiedEarned)) savedAssignment.earned = edit.modifiedEarned;
-                        if (Number.isFinite(edit.modifiedTotal)) savedAssignment.total = edit.modifiedTotal;
-                }
-
-                // Get all rows above the deleted row for color flipping
-                const table = document.querySelector(".grades-grid.dataTable tbody");
-                const allRows = Array.from(table.querySelectorAll("tr"));
-                const deletedRowIndex = allRows.indexOf(rowElement);
-                const rowsAbove = allRows.slice(0, deletedRowIndex);
-
-
-                // Remove from hypotheticals array
-                hypotheticals.splice(assignmentIndex, 1);
-
-                // Add to redo history (legacy)
-                redoHistory.push({
-                        assignment: { ...deletedAssignment },
-                        classKey: classKey,
-                        nextRowColor: nextRowColor
-                });
-
-                // Add to unified action history so undo/redo tracks this deletion
+                // Keep the row's score edits so undo can bring them back on the re-created row
+                const editRowId = getRowId(rowElement);
                 actionHistory.push({
                         type: 'deleteHypothetical',
                         classKey: classKey,
-                        deletedAssignment: savedAssignment,
+                        deletedAssignment: { ...deletedAssignment },
+                        savedEdits: takeRowEdits(editRowId),
+                        oldRowId: editRowId,
                         timestamp: Date.now()
                 });
-
-                // Clear redo history since a new action was taken
                 actionRedoHistory = actionRedoHistory.filter(a => a.classKey !== classKey);
+
+                // Get all rows above the deleted row for color flipping
+                const allRows = Array.from(rowElement.parentNode.querySelectorAll("tr"));
+                const rowsAbove = allRows.slice(0, allRows.indexOf(rowElement));
 
                 // Remove the row element with smooth animation
                 rowElement.style.transition = 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)';
@@ -1180,17 +1026,6 @@ function deleteSpecificAssignment(rowId) {
 
                 setTimeout(() => {
                         rowElement.remove();
-
-                        // Clean up score edit history for this row
-                        if (deletedRowId) {
-                                // Remove from edit history
-                                scoreEditHistory = scoreEditHistory.filter(e => e.rowId !== deletedRowId);
-                                scoreRedoHistory = scoreRedoHistory.filter(r => r.rowId !== deletedRowId);
-                                // Remove from edited scores
-                                if (editedScores[deletedRowId]) {
-                                        delete editedScores[deletedRowId];
-                                }
-                        }
 
                         // Flip colors of all rows above the deleted row
                         rowsAbove.forEach((row) => {
@@ -1213,27 +1048,131 @@ function deleteSpecificAssignment(rowId) {
                                 } catch (error) { /* skip row */ }
                         });
                         
-                        // Recalculate grades
-                        const remainingHypotheticals = hypotheticals.filter(h => h.classKey === classKey);
-                        const hasScoreEdits = hasActiveScoreEditsForClass(classKey);
-
-                        if (remainingHypotheticals.length > 0 || hasScoreEdits) {
-                                calculate();
-                        } else {
-                                clearDisplays();
-                                if (mode === "weighted") {
-                                        restoreOriginalCategoryData();
-                                }
-                        }
-                        
+                        calculate();
                         nextRowColor = getNextColorFromTable();
-                        
                 }, 300);
-                
-                
         } catch (error) {
-                /* silent */
+                logError(error);
         }
+}
+
+/** The table row of a hypothetical assignment, by its uid. */
+function hypoRow(uid) {
+        return uid ? document.querySelector(`tr.hypothetical[data-fgs-uid="${uid}"]`) : null;
+}
+
+/**
+ * A blank assignment row for a class whose table has none yet (early in the quarter),
+ * built from the table's filter row so every column and its classes line up.
+ */
+function emptyTableRow() {
+	const filterRow = document.querySelector(".grades-grid.dataTable thead tr.dataTable-filterRow");
+	if (!filterRow || !filterRow.querySelector("td.points-cell")) return null;
+	const row = filterRow.cloneNode(true);
+	row.className = "dataTable-row dataTable-recordRow";
+	[...row.cells].forEach((td) => {
+		td.classList.remove("filterCell", "tacky-top", "tacky-top-origin");
+		td.style.transform = "";
+		td.textContent = "";
+	});
+	// addRow() finds the name cell by this wrapper
+	row.cells[1]?.insertAdjacentHTML("afterbegin", '<div class="assignment-name-link g-flex-cell"></div>');
+	return row;
+}
+
+/**
+ * With no real assignments Focus shows "No Assignments Found" and may hide the table.
+ * While added assignments are in it, show the table and hide that message; undo both after.
+ */
+function syncEmptyTable() {
+	const table = document.querySelector(".grades-grid.dataTable");
+	const container = table?.closest(".dataTable-container");
+	if (!container) return;
+	const hasRows = !!table.querySelector("tbody tr");
+	const message = container.querySelector(".dataTable-noRecords");
+	if (message) message.style.display = hasRows ? "none" : "";
+	document.querySelectorAll("[data-fgs-shown]").forEach((el) => { el.style.cssText = el.getAttribute("data-fgs-shown"); el.removeAttribute("data-fgs-shown"); });
+	if (!hasRows) return;
+	// Focus hides the whole assignments area for a class with nothing in it; the hidden element can be
+	// anywhere above the table, so check every ancestor
+	for (let el = table; el && el !== document.body; el = el.parentElement) {
+		const style = getComputedStyle(el);
+		if (style.display !== "none" && style.visibility !== "hidden") continue;
+		el.setAttribute("data-fgs-shown", el.style.cssText); // Focus's own inline styles, put back later
+		if (style.display === "none") el.style.setProperty("display", el.tagName === "TABLE" ? "table" : "block", "important");
+		el.style.setProperty("visibility", "visible", "important");
+	}
+	if (!table.querySelector("tbody tr").getClientRects().length) logEvent("added row is in the table but not visible");
+}
+
+// uid → its <tr>, so a row Focus throws away when it redraws the table can be put back
+const hypoRowElements = new Map();
+
+/** Focus's own assignment id ("a4908810"), stable when Focus redraws the table. */
+function assignmentKey(row) {
+	const id = row.querySelector(".assignment-id-holder")?.value;
+	return id ? `a${id}` : "";
+}
+
+/**
+ * Focus redraws the table when it is sorted or filtered, which drops our click handlers,
+ * edited cells and added rows. Puts them back. No-op while the table is intact.
+ */
+function syncTable() {
+	if (!scoreEditingOn) return;
+	const table = document.querySelector(".grades-grid.dataTable");
+	const select = document.querySelector("select.student-gb-grades-course");
+	// Focus is still loading another class, or the class change hasn't been handled yet
+	const courseId = table?.getAttribute("data-course-period-id");
+	if (!table || (select && courseId && courseId !== select.value)) return;
+	if (select && lastDetectedClassValue !== null && select.value !== lastDetectedClassValue) return;
+
+	const body = table.querySelector("tbody");
+	const classKey = getCurrentClassKey();
+	const lost = hypotheticals.filter((h) => h.classKey === classKey && hypoRowElements.get(h.uid)?.isConnected === false);
+	const redrawn = [...body.querySelectorAll("tr")].some((row) => {
+		const cell = getCell(row, 'points');
+		return cell && cell.getAttribute("data-fgs-edit-bound") !== "true";
+	});
+	if (!redrawn && lost.length === 0) return;
+
+	logEvent("table redrawn, restoring edits");
+	lost.forEach((h) => body.insertBefore(hypoRowElements.get(h.uid), body.firstChild));
+	makeScoresEditable();
+	Object.entries(editedScores).forEach(([rowId, edit]) => {
+		if (edit.row?.isConnected) return;
+		const row = document.querySelector(`[data-original-row-id="${rowId}"]`);
+		if (!row) return;
+		edit.row = row;
+		if (edit.modified) applyScoreEdit(rowId, edit, row);
+	});
+	calculate();
+}
+
+// Clicking a score does nothing in two cases that look like a broken extension: Focus just
+// redrew the table (repair it before the click lands), or "Calculate grades" isn't open yet.
+document.addEventListener("click", (e) => {
+	if (!e.target.closest?.(".grades-grid tbody :is(td.points-cell, td.student-percent, td.student-letter)")) return;
+	if (scoreEditingOn) syncTable();
+	else if (floatingPopup && floatingPopup.style.display !== "none") {
+		showToast('Click "📊 Calculate grades" in the Grade Calc window first, then click the score.', "info");
+	}
+}, true);
+
+// Focus's filter boxes sit right above the scores, so people type their grade into them
+document.addEventListener("focusin", (e) => {
+	if (!floatingPopup || floatingPopup.style.display === "none") return;
+	if (!e.target.closest?.(".grades-grid thead :is(td.points-cell, td.student-percent, td.student-letter)")) return;
+	showToast("That box only filters the table. To try a grade, click the score itself in an assignment's row.", "warning", 6000);
+});
+
+/** Removes and returns a row's score-edit history, and drops its live edit. */
+function takeRowEdits(rowId) {
+        const edits = scoreEditHistory.filter(e => e.rowId === rowId);
+        scoreEditHistory = scoreEditHistory.filter(e => e.rowId !== rowId);
+        scoreRedoHistory = scoreRedoHistory.filter(r => r.rowId !== rowId);
+        delete editedScores[rowId];
+        return edits;
 }
 
 /**
@@ -1265,7 +1204,7 @@ function makeScoresEditable() {
             const hypoIdentifier = row.getAttribute("data-fgs-row-id") || index;
             const rowId = existingRowId || (isHypothetical
                 ? `hypothetical-row-${hypoIdentifier}`
-                : `original-row-${fgsRowIdCounter++}`);
+                : `original-row-${assignmentKey(row) || fgsRowIdCounter++}`);
 
             if (!existingRowId) {
                 row.setAttribute("data-original-row-id", rowId);
@@ -1294,6 +1233,7 @@ function makeScoresEditable() {
             // Add click event listener
             scoreCell.addEventListener("click", (e) => {
                 e.stopPropagation();
+                if (e.target.tagName === "INPUT") return;
                 openScoreEditor(scoreCell, rowId, row);
             });
 
@@ -1338,6 +1278,7 @@ function makeScoresEditable() {
                     // Add click event listener for percentage
                     percentCell.addEventListener("click", (e) => {
                         e.stopPropagation();
+                        if (e.target.tagName === "INPUT") return;
                         openPercentageEditor(percentCell, scoreCell, rowId, row);
                     });
 
@@ -1385,6 +1326,7 @@ function makeScoresEditable() {
                     // Add click event listener for letter grade
                     letterCell.addEventListener("click", (e) => {
                         e.stopPropagation();
+                        if (e.target.tagName === "INPUT") return;
                         openLetterGradeEditor(letterCell, scoreCell, percentCell, rowId, row);
                     });
 
@@ -1405,7 +1347,7 @@ function makeScoresEditable() {
         });
 
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -1655,19 +1597,24 @@ function continueOpenEditor(cell, rowId, row, originalEarned, totalPoints, wasEx
             input.select();
         }, 10);
 
-        // Save on blur (skip if cell is being re-opened to prevent glitch)
-        input.addEventListener("blur", () => {
-            if (cell._fgsSkipBlurSave) return;
+        // Save once, on Enter or blur (skip if cell is being re-opened).
+        // Enter saves directly: on some Windows setups blur after Enter never reached the save.
+        let done = false;
+        const save = () => {
+            if (done || cell._fgsSkipBlurSave) return;
+            done = true;
             saveScoreEdit(cell, rowId, input.value, totalPoints);
-        });
+        };
+        input.addEventListener("blur", save);
 
-        // Handle Enter key
         input.addEventListener("keydown", (e) => {
             if (e.key === "Enter") {
                 e.preventDefault();
-                input.blur();
+                e.stopPropagation();
+                save();
             } else if (e.key === "Escape") {
                 e.preventDefault();
+                done = true;
                 restoreOriginalScore(cell, rowId);
             }
         });
@@ -1757,7 +1704,7 @@ function getModifiedScores() {
             const mod = {
                 originalEarned, originalTotal,
                 modifiedEarned, modifiedTotal,
-                category: category.toLowerCase(),
+                category: normLabel(category),
                 rowId, wasExcluded, userExcluded
             };
             modifications.push(mod);
@@ -1765,7 +1712,7 @@ function getModifiedScores() {
         
         return modifications;
     } catch (error) {
-        /* silent */
+        logError(error);
         return [];
     }
 }
@@ -1907,7 +1854,7 @@ function saveScoreEdit(cell, rowId, newEarned, totalPoints) {
         debouncedCalculate();
 
     } catch (error) {
-        /* silent */
+        logError(error);
         restoreOriginalScore(cell, rowId);
     }
 }
@@ -1956,16 +1903,16 @@ function checkAndRestoreOriginal(editMeta, earnedPoints, totalPoints, scoreCell,
             }
         }
 
+        const wasEdited = editMeta.modified !== undefined;
         delete editedScores[rowId];
-        if (scoreEditHistory.length > 0) {
-            scoreEditHistory = scoreEditHistory.filter((entry) => entry.rowId !== rowId);
-        }
+        if (wasEdited) recordEditAction(rowId, editMeta.classKey || getCurrentClassKey());
         debouncedCalculate();
         return true;
     }
 
     // Check if value matches current modified value (editor re-opened but nothing changed)
-    if (editMeta.modifiedEarned !== undefined) {
+    // (not after an exclusion: excluded rows store 0/0, so "0" would look unchanged)
+    if (editMeta.modifiedEarned !== undefined && editMeta.modified !== "excluded") {
         const sameAsModified = nearlyEqual(Number(editMeta.modifiedEarned), earnedPoints) &&
                                nearlyEqual(Number(editMeta.modifiedTotal || editMeta.total), totalPoints);
         if (sameAsModified) {
@@ -2097,7 +2044,8 @@ function recordEditAction(rowId, classKey) {
         rowId,
         classKey,
         action: 'edit',
-        timestamp: editTimestamp
+        timestamp: editTimestamp,
+        state: editedScores[rowId]?.modified !== undefined ? { ...editedScores[rowId] } : null
     });
     actionHistory.push({ type: 'scoreEdit', classKey, rowId, timestamp: editTimestamp });
 }
@@ -2160,7 +2108,7 @@ function updatePercentageCell(percentCell, percentValue, rowId) {
         percentCell.appendChild(container);
 
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -2247,19 +2195,24 @@ function openPercentageEditor(percentCell, scoreCell, rowId, row) {
             input.select();
         }, 10);
 
-        // Save on blur (skip if cell is being re-opened)
-        input.addEventListener("blur", () => {
-            if (percentCell._fgsSkipBlurSave) return;
+        // Save once, on Enter or blur (skip if cell is being re-opened).
+        // Enter saves directly: on some Windows setups blur after Enter never reached the save.
+        let done = false;
+        const save = () => {
+            if (done || percentCell._fgsSkipBlurSave) return;
+            done = true;
             savePercentageEdit(percentCell, scoreCell, rowId, input.value, row);
-        });
+        };
+        input.addEventListener("blur", save);
 
-        // Handle Enter key
         input.addEventListener("keydown", (e) => {
             if (e.key === "Enter") {
                 e.preventDefault();
-                input.blur();
+                e.stopPropagation();
+                save();
             } else if (e.key === "Escape") {
                 e.preventDefault();
+                done = true;
                 restoreOriginalPercentage(percentCell, rowId);
             }
         });
@@ -2362,7 +2315,7 @@ function savePercentageEdit(percentCell, scoreCell, rowId, percentInput, row) {
         debouncedCalculate();
 
     } catch (error) {
-        /* silent */
+        logError(error);
         restoreOriginalPercentage(percentCell, rowId);
     }
 }
@@ -2390,7 +2343,7 @@ function restoreOriginalPercentage(percentCell, rowId) {
             percentCell.style.cssText = "";
         }
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -2466,19 +2419,24 @@ function openLetterGradeEditor(letterCell, scoreCell, percentCell, rowId, row) {
             input.select();
         }, 10);
 
-        // Save on blur (skip if cell is being re-opened)
-        input.addEventListener("blur", () => {
-            if (letterCell._fgsSkipBlurSave) return;
+        // Save once, on Enter or blur (skip if cell is being re-opened).
+        // Enter saves directly: on some Windows setups blur after Enter never reached the save.
+        let done = false;
+        const save = () => {
+            if (done || letterCell._fgsSkipBlurSave) return;
+            done = true;
             saveLetterGradeEdit(letterCell, scoreCell, percentCell, rowId, input.value, row);
-        });
+        };
+        input.addEventListener("blur", save);
 
-        // Handle Enter key
         input.addEventListener("keydown", (e) => {
             if (e.key === "Enter") {
                 e.preventDefault();
-                input.blur();
+                e.stopPropagation();
+                save();
             } else if (e.key === "Escape") {
                 e.preventDefault();
+                done = true;
                 restoreOriginalLetterGrade(letterCell, rowId);
             }
         });
@@ -2600,7 +2558,7 @@ function saveLetterGradeEdit(letterCell, scoreCell, percentCell, rowId, letterIn
         debouncedCalculate();
 
     } catch (error) {
-        /* silent */
+        logError(error);
         restoreOriginalLetterGrade(letterCell, rowId);
     }
 }
@@ -2627,7 +2585,7 @@ function updateLetterGradeCell(letterCell, letterValue, rowId) {
         letterCell.appendChild(container);
 
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -2654,7 +2612,7 @@ function restoreOriginalLetterGrade(letterCell, rowId) {
             letterCell.style.cssText = "";
         }
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -2686,7 +2644,7 @@ function restoreOriginalScore(cell, rowId) {
         applySnapshotToCell(cell, appliedSnapshot);
 
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -2793,7 +2751,7 @@ function resetSingleScore(rowId, cellOverride = null, fromUndo = false) {
         calculate();
 
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -2842,7 +2800,7 @@ function clearAllScoreEdits() {
             calculate();
 
     } catch (error) {
-            /* silent */
+            logError(error);
     }
 }
 
@@ -2871,42 +2829,25 @@ function clearAllScoreEdits() {
                 if (lastAction.type === 'scoreEdit') {
                         // Undo the last score edit - use rowId from actionHistory for reliable matching
                         const targetRowId = lastAction.rowId;
-                        const classScoreEdits = scoreEditHistory.filter(e => e.classKey === classKey);
-                        let lastEdit = null;
-
-                        // Match by rowId from the action entry if available
-                        if (targetRowId) {
-                                const rowEdits = classScoreEdits.filter(e => e.rowId === targetRowId);
-                                lastEdit = rowEdits[rowEdits.length - 1];
-                        }
-                        // Fallback to last entry for this class
-                        if (!lastEdit) {
-                                lastEdit = classScoreEdits[classScoreEdits.length - 1];
-                        }
+                        const classScoreEdits = scoreEditHistory.filter(e => e.classKey === classKey && (!targetRowId || e.rowId === targetRowId));
+                        const lastEdit = classScoreEdits[classScoreEdits.length - 1];
 
                         if (lastEdit) {
-                                const editData = editedScores[lastEdit.rowId];
-                                if (editData) {
-                                        scoreRedoHistory.push({
-                                                rowId: lastEdit.rowId,
-                                                classKey: lastEdit.classKey,
-                                                editData: {
-                                                        modifiedEarned: editData.modifiedEarned,
-                                                        modifiedTotal: editData.modifiedTotal,
-                                                        originalEarned: editData.originalEarned,
-                                                        total: editData.total,
-                                                        wasExcluded: editData.wasExcluded,
-                                                        originalHTML: editData.originalHTML,
-                                                        original: editData.original,
-                                                        category: editData.category || ""
-                                                },
-                                                timestamp: Date.now()
-                                        });
-                                }
+                                scoreRedoHistory.push({
+                                        rowId: lastEdit.rowId,
+                                        classKey: lastEdit.classKey,
+                                        editData: lastEdit.state || null,
+                                        timestamp: Date.now()
+                                });
+                                scoreEditHistory.splice(scoreEditHistory.indexOf(lastEdit), 1);
 
-                                resetSingleScore(lastEdit.rowId, null, true);
-                                const editIndex = scoreEditHistory.indexOf(lastEdit);
-                                if (editIndex !== -1) scoreEditHistory.splice(editIndex, 1);
+                                // Step back to this row's previous value (or its original if none)
+                                const prev = scoreEditHistory.filter(e => e.rowId === lastEdit.rowId).pop();
+                                if (prev?.state) {
+                                        applyScoreEdit(lastEdit.rowId, prev.state);
+                                } else {
+                                        resetSingleScore(lastEdit.rowId, null, true);
+                                }
                         }
                 } else if (lastAction.type === 'deleteHypothetical') {
                         // Undo a deletion: re-add the deleted assignment
@@ -2914,25 +2855,25 @@ function clearAllScoreEdits() {
                         if (deletedAssignment) {
                                 hypotheticals.push(deletedAssignment);
                                 addRow(deletedAssignment);
-
-                                // Also remove the corresponding entry from legacy redoHistory
-                                // (it was pushed there during deleteSpecificAssignment)
-                                const legacyIdx = redoHistory.findIndex(r => r.classKey === classKey &&
-                                        r.assignment && nearlyEqual(r.assignment.earned, deletedAssignment.earned) &&
-                                        nearlyEqual(r.assignment.total, deletedAssignment.total));
-                                if (legacyIdx !== -1) redoHistory.splice(legacyIdx, 1);
-
-                                // Make the restored row editable
-                                setTimeout(() => {
-                                        if (typeof makeScoresEditable === 'function') makeScoresEditable();
-                                }, 200);
+                                makeScoresEditable();
+                                const row = hypoRow(deletedAssignment.uid);
+                                const newRowId = row && getRowId(row);
+                                const edits = lastAction.savedEdits || [];
+                                if (newRowId && edits.length) {
+                                        const oldRowId = lastAction.oldRowId;
+                                        edits.forEach(e => { e.rowId = newRowId; scoreEditHistory.push(e); });
+                                        [actionHistory, actionRedoHistory, scoreRedoHistory].forEach(list =>
+                                                list.forEach(a => { if (a.rowId === oldRowId) a.rowId = newRowId; }));
+                                        const last = edits[edits.length - 1];
+                                        if (last.state) applyScoreEdit(newRowId, last.state, row);
+                                }
                         }
                 } else {
                         // Undo the last hypothetical assignment
                         const classHypotheticals = hypotheticals.filter((h) => h.classKey === classKey);
                         if (classHypotheticals.length === 0) return;
 
-                        const lastAssignment = classHypotheticals[classHypotheticals.length - 1];
+                        const lastAssignment = classHypotheticals.find(h => h.uid === lastAction.uid) || classHypotheticals[classHypotheticals.length - 1];
 
                         const redoEntry = { assignment: { ...lastAssignment }, classKey: classKey, nextRowColor: nextRowColor };
 
@@ -2941,15 +2882,14 @@ function clearAllScoreEdits() {
 
                         const hypotheticalRows = document.querySelectorAll('.hypothetical[data-class-id="' + currentClassId + '"]');
                         if (hypotheticalRows.length > 0) {
-                                // Rows are prepended (insertBefore firstChild), so [0] is the most recently added
-                                const removedRow = hypotheticalRows[0];
+                                const removedRow = hypoRow(lastAssignment.uid) || hypotheticalRows[0];
 
                                 const removedRowId = getRowId(removedRow);
                                 if (removedRowId) {
                                         // Save any pending score redo entries for this row so redo can restore them
                                         const savedScoreRedos = scoreRedoHistory.filter(r => r.rowId === removedRowId);
                                         if (savedScoreRedos.length > 0) {
-                                                redoEntry.savedScoreRedos = savedScoreRedos.map(r => ({ ...r, editData: { ...r.editData } }));
+                                                redoEntry.savedScoreRedos = savedScoreRedos.map(r => ({ ...r, editData: r.editData && { ...r.editData } }));
                                         }
                                         // Also capture modified values into the assignment for redo
                                         if (editedScores[removedRowId]) {
@@ -2988,7 +2928,7 @@ function clearAllScoreEdits() {
                         nextRowColor = getNextColorFromTable();
                 }
         } catch (error) {
-                /* silent */
+                logError(error);
         }
     }
     
@@ -3011,61 +2951,52 @@ function clearAllScoreEdits() {
                 if (actionIdx !== -1) actionRedoHistory.splice(actionIdx, 1);
 
                 // Push back to unified action history
-                actionHistory.push({ ...lastAction, timestamp: Date.now() });
+                const entry = { ...lastAction, timestamp: Date.now() };
+                actionHistory.push(entry);
 
                 if (lastAction.type === 'scoreEdit') {
                         redoScoreEdit(classKey);
                 } else if (lastAction.type === 'deleteHypothetical') {
-                        redoDeleteHypothetical(classKey, lastAction);
+                        redoDeleteHypothetical(entry);
                 } else {
                         redoHypothetical(classKey);
                 }
 
         } catch (error) {
-                /* silent */
+                logError(error);
         }
     }
 
-    /** Redo a score edit (extracted for clarity) */
-    function redoScoreEdit(classKey) {
-                const classScoreRedos = scoreRedoHistory.filter(r => r.classKey === classKey);
-                if (classScoreRedos.length === 0) return;
-
-                const lastRedo = classScoreRedos[classScoreRedos.length - 1];
-
-                const row = document.querySelector('[data-original-row-id="' + lastRedo.rowId + '"]')
-                        || document.querySelector('[data-fgs-row-id="' + lastRedo.rowId + '"]');
-                if (!row) {
-                        const redoIndex = scoreRedoHistory.indexOf(lastRedo);
-                        if (redoIndex !== -1) scoreRedoHistory.splice(redoIndex, 1);
-                        return;
-                }
-
+    /** Puts a stored edit state back on its row (cell UI + editedScores). Used by undo and redo. */
+    function applyScoreEdit(rowId, data, row) {
+                row = row || document.querySelector('[data-original-row-id="' + rowId + '"]')
+                        || document.querySelector('[data-fgs-row-id="' + rowId + '"]');
+                if (!row) return;
                 const scoreCell = getCell(row, 'points');
                 const percentCell = getCell(row, 'percent');
                 if (!scoreCell) return;
 
-                const isUserExcluded = lastRedo.editData.userExcluded === true;
-                editedScores[lastRedo.rowId] = {
-                        originalHTML: lastRedo.editData.originalHTML,
-                        original: lastRedo.editData.original,
-                        originalEarned: lastRedo.editData.originalEarned,
-                        total: lastRedo.editData.total,
-                        modifiedEarned: lastRedo.editData.modifiedEarned,
-                        modifiedTotal: lastRedo.editData.modifiedTotal,
-                        wasExcluded: lastRedo.editData.wasExcluded,
+                const isUserExcluded = data.userExcluded === true;
+                editedScores[rowId] = {
+                        originalHTML: data.originalHTML,
+                        original: data.original,
+                        originalEarned: data.originalEarned,
+                        total: data.total,
+                        modifiedEarned: data.modifiedEarned,
+                        modifiedTotal: data.modifiedTotal,
+                        wasExcluded: data.wasExcluded,
                         userExcluded: isUserExcluded,
-                        modified: isUserExcluded ? "excluded" : lastRedo.editData.modifiedEarned + '/' + lastRedo.editData.modifiedTotal,
+                        modified: isUserExcluded ? "excluded" : data.modifiedEarned + '/' + data.modifiedTotal,
                         row: row,
-                        classKey: lastRedo.classKey,
-                        category: lastRedo.editData.category || ""
+                        classKey: data.classKey || getCurrentClassKey(),
+                        category: data.category || ""
                 };
 
-                const earnedNum = lastRedo.editData.modifiedEarned;
-                const totalNum = lastRedo.editData.modifiedTotal;
+                const earnedNum = data.modifiedEarned;
+                const totalNum = data.modifiedTotal;
 
                 if (isUserExcluded) {
-                        buildExcludedScoreCellUI(scoreCell, lastRedo.editData.total, lastRedo.rowId);
+                        buildExcludedScoreCellUI(scoreCell, data.total, rowId);
                         if (percentCell) {
                                 percentCell.textContent = "";
                                 const excSpan = document.createElement("span");
@@ -3084,22 +3015,51 @@ function clearAllScoreEdits() {
                                 letterCell.setAttribute("data-letter-modified", "true");
                         }
                 } else {
-                        buildModifiedScoreCellUI(scoreCell, earnedNum, totalNum, lastRedo.rowId);
+                        buildModifiedScoreCellUI(scoreCell, earnedNum, totalNum, rowId);
 
                         if (percentCell && totalNum > 0) {
                                 const calculatedPercent = (earnedNum / totalNum) * 100;
-                                updatePercentageCell(percentCell, calculatedPercent, lastRedo.rowId);
+                                updatePercentageCell(percentCell, calculatedPercent, rowId);
                         } else if (percentCell && totalNum === 0) {
                                 while (percentCell.firstChild) percentCell.removeChild(percentCell.firstChild);
                                 percentCell.style.cssText = "";
                         }
+                        const letterCell = getCell(row, 'grade');
+                        if (letterCell && totalNum > 0) {
+                                updateLetterGradeCell(letterCell, getLetterGrade(Math.round((earnedNum / totalNum) * 100)), rowId);
+                        }
+                }
+
+                calculate();
+    }
+
+    /** Redo a score edit (extracted for clarity) */
+    function redoScoreEdit(classKey) {
+                const classScoreRedos = scoreRedoHistory.filter(r => r.classKey === classKey);
+                if (classScoreRedos.length === 0) return;
+
+                const lastRedo = classScoreRedos[classScoreRedos.length - 1];
+
+                const row = document.querySelector('[data-original-row-id="' + lastRedo.rowId + '"]')
+                        || document.querySelector('[data-fgs-row-id="' + lastRedo.rowId + '"]');
+                if (!row) {
+                        const redoIndex = scoreRedoHistory.indexOf(lastRedo);
+                        if (redoIndex !== -1) scoreRedoHistory.splice(redoIndex, 1);
+                        return;
+                }
+
+                if (lastRedo.editData) {
+                        applyScoreEdit(lastRedo.rowId, lastRedo.editData, row);
+                } else {
+                        resetSingleScore(lastRedo.rowId, null, true);
                 }
 
                 scoreEditHistory.push({
                         rowId: lastRedo.rowId,
                         classKey: lastRedo.classKey,
                         action: 'edit',
-                        timestamp: Date.now()
+                        timestamp: Date.now(),
+                        state: editedScores[lastRedo.rowId] ? { ...editedScores[lastRedo.rowId] } : null
                 });
 
                 const redoIndex = scoreRedoHistory.indexOf(lastRedo);
@@ -3151,82 +3111,18 @@ function clearAllScoreEdits() {
     }
 
     /** Redo a delete-by-X (re-delete the assignment that was restored by undo) */
-    function redoDeleteHypothetical(classKey, lastAction) {
-                const deletedAssignment = lastAction.deletedAssignment;
-                if (!deletedAssignment) return;
-
-                // Find and remove from hypotheticals array
-                const assignmentIndex = hypotheticals.findIndex(h =>
-                        h.classKey === classKey &&
-                        nearlyEqual(h.earned, deletedAssignment.earned) &&
-                        nearlyEqual(h.total, deletedAssignment.total));
-
-                if (assignmentIndex !== -1) {
-                        hypotheticals.splice(assignmentIndex, 1);
+    function redoDeleteHypothetical(entry) {
+                const uid = entry.deletedAssignment?.uid;
+                const index = hypotheticals.findIndex(h => h.uid === uid);
+                if (index !== -1) hypotheticals.splice(index, 1);
+                const row = hypoRow(uid);
+                if (row) {
+                        entry.oldRowId = getRowId(row);
+                        entry.savedEdits = takeRowEdits(entry.oldRowId);
+                        row.remove();
                 }
-
-                // Find and remove the DOM row
-                const hypotheticalRows = document.querySelectorAll('.hypothetical[data-class-id="' + currentClassId + '"]');
-                let removedRow = null;
-
-                // Try to find the exact row by matching score data
-                for (const row of hypotheticalRows) {
-                        const nameCell = getCell(row, 'assignment');
-                        if (nameCell && nameCell.hasAttribute('data-assignment-info')) {
-                                try {
-                                        const info = JSON.parse(nameCell.getAttribute('data-assignment-info'));
-                                        if (nearlyEqual(info.earned, deletedAssignment.earned) &&
-                                            nearlyEqual(info.total, deletedAssignment.total)) {
-                                                removedRow = row;
-                                                break;
-                                        }
-                                } catch (_) { /* ignore */ }
-                        }
-                }
-
-                // Fallback: remove the most recently added (first in DOM since prepended)
-                if (!removedRow && hypotheticalRows.length > 0) {
-                        removedRow = hypotheticalRows[0];
-                }
-
-                if (removedRow) {
-                        // Clean up score edit data for this row
-                        const removedRowId = getRowId(removedRow);
-                        if (removedRowId) {
-                                scoreEditHistory = scoreEditHistory.filter(e => e.rowId !== removedRowId);
-                                scoreRedoHistory = scoreRedoHistory.filter(r => r.rowId !== removedRowId);
-                                if (editedScores[removedRowId]) delete editedScores[removedRowId];
-                        }
-
-                        removedRow.style.transition = 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)';
-                        removedRow.style.transform = 'translateX(-100%)';
-                        removedRow.style.opacity = '0';
-                        setTimeout(() => {
-                                removedRow.remove();
-                                nextRowColor = getNextColorFromTable();
-
-                                // Recalculate
-                                const remaining = hypotheticals.filter(h => h.classKey === classKey);
-                                const hasScoreEdits = hasActiveScoreEditsForClass(classKey);
-                                if (remaining.length > 0 || hasScoreEdits) {
-                                        calculate();
-                                } else {
-                                        clearDisplays();
-                                        if (mode === "weighted") restoreOriginalCategoryData();
-                                }
-                        }, 300);
-                } else {
-                        // No row found, just recalculate
-                        const remaining = hypotheticals.filter(h => h.classKey === classKey);
-                        const hasScoreEdits = hasActiveScoreEditsForClass(classKey);
-                        if (remaining.length > 0 || hasScoreEdits) {
-                                calculate();
-                        } else {
-                                clearDisplays();
-                                if (mode === "weighted") restoreOriginalCategoryData();
-                        }
-                        nextRowColor = getNextColorFromTable();
-                }
+                nextRowColor = getNextColorFromTable();
+                calculate();
     }
 
 
@@ -3270,6 +3166,8 @@ function clearAllScoreEdits() {
                 assignmentDetailPopup = null;
                 }
                 
+                syncEmptyTable();
+
                 // Re-enable score editing after clearing
                 // This lets you continue editing without backing out and reopening
                 setTimeout(() => {
@@ -3279,7 +3177,7 @@ function clearAllScoreEdits() {
                 }, 300);
                 
         } catch (error) {
-                /* silent */
+                logError(error);
         }
         }
     
@@ -3293,7 +3191,7 @@ function clearAllScoreEdits() {
                 document.querySelectorAll(".injected-hypo-grade").forEach((e) => e.remove());
                 document.querySelectorAll(".injected-hypo-weighted").forEach((e) => e.remove());
         } catch (error) {
-                /* silent */
+                logError(error);
         }
     }
     
@@ -3314,11 +3212,11 @@ function clearAllScoreEdits() {
                 originalCategoryData[classKey] = {};
                 for (let i = 1; i < labelRow.length - 1; i++) {
                         try {
-                                const label = labelRow[i]?.innerText?.trim();
+                                const label = normLabel(labelRow[i]?.innerText);
                                 const scoreCell = scoreRow[i];
                                 if (label && scoreCell) {
                                         const computedStyle = window.getComputedStyle(scoreCell);
-                                        originalCategoryData[classKey][label.toLowerCase()] = {
+                                        originalCategoryData[classKey][label] = {
                                                 originalHTML: scoreCell.innerHTML,
                                                 originalText: scoreCell.innerText,
                                                 originalHeight: computedStyle.height,
@@ -3331,7 +3229,7 @@ function clearAllScoreEdits() {
                         } catch (error) { /* skip category */ }
                 }
         } catch (error) {
-                /* silent */
+                logError(error);
         }
     }
     
@@ -3352,10 +3250,10 @@ function clearAllScoreEdits() {
                 if (!labelRow || !scoreRow) return;
                 for (let i = 1; i < labelRow.length - 1; i++) {
                         try {
-                                const label = labelRow[i]?.innerText?.trim();
+                                const label = normLabel(labelRow[i]?.innerText);
                                 const scoreCell = scoreRow[i];
-                                if (label && scoreCell && originalData[label.toLowerCase()]) {
-                                        const cellData = originalData[label.toLowerCase()];
+                                if (label && scoreCell && originalData[label]) {
+                                        const cellData = originalData[label];
                                         scoreCell.innerHTML = cellData.originalHTML;
                                         ["height", "maxHeight", "minHeight", "padding", "margin", "whiteSpace", "overflow", "verticalAlign", "boxSizing", "lineHeight", "fontSize"].forEach((prop) => {
                                                 scoreCell.style[prop] = "";
@@ -3364,7 +3262,7 @@ function clearAllScoreEdits() {
                         } catch (error) { /* skip category */ }
                 }
         } catch (error) {
-                /* silent */
+                logError(error);
         }
     }
     
@@ -3375,14 +3273,19 @@ function clearAllScoreEdits() {
     function saveOriginalRows() {
         try {
                 const classKey = getCurrentClassKey();
-                if (!originalRowsByClass[classKey]) {
-                        const tableRows = document.querySelectorAll(".grades-grid.dataTable tbody tr");
-                        if (tableRows.length > 0) {
-                                originalRowsByClass[classKey] = [...tableRows].map((row) => row.cloneNode(true));
+                // Re-save while nothing is changed: Focus may fill, sort or redraw the table after the
+                // page loads, and Reset All must restore what is there now, not an older copy
+                const untouched = !hypotheticals.some((h) => h.classKey === classKey) && !hasActiveScoreEditsForClass(classKey)
+                        && !document.querySelector(".grades-grid.dataTable tbody :is(.hypothetical, [data-score-modified], [data-percent-modified], [data-letter-modified])");
+                if (!originalRowsByClass[classKey] || untouched) {
+                        // An empty class is a valid original too; never save our own added rows as Focus's
+                        const tableBody = document.querySelector(".grades-grid.dataTable tbody");
+                        if (tableBody) {
+                                originalRowsByClass[classKey] = [...tableBody.querySelectorAll("tr:not(.hypothetical)")].map((row) => row.cloneNode(true));
                         }
                 }
         } catch (error) {
-                /* silent */
+                logError(error);
         }
     }
     
@@ -3400,7 +3303,7 @@ function clearAllScoreEdits() {
                         originalRows.forEach((row) => table.appendChild(row.cloneNode(true)));
                 }
         } catch (error) {
-                /* silent */
+                logError(error);
         }
     }
 
@@ -3557,7 +3460,7 @@ function createAssignmentDetailPopup() {
         document.addEventListener("keydown", handleAssignmentDetailKeydown);
         
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -3608,7 +3511,7 @@ function showAssignmentDetails(data) {
         assignmentDetailPopup.style.display = "block";
         
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -3621,7 +3524,7 @@ function hideAssignmentDetails() {
             assignmentDetailPopup.style.display = "none";
         }
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 

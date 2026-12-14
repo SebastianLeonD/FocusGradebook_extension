@@ -131,6 +131,37 @@ test("weighted: added assignment goes into the chosen category", () => {
 	assert.match(hw.textContent, /^7\/20 35%/);
 });
 
+test("score editor: Enter saves the edit without waiting for blur", () => {
+	const w = load(page(true, WEIGHTED_ROWS), true);
+	const cell = w.document.querySelectorAll("td.points-cell")[2]; // HW 1: 7/10
+	cell.click();
+	const input = cell.querySelector("input[type=text]");
+	input.click(); // clicking into the open editor must not reopen it and reset the value
+	assert.strictEqual(cell.querySelector("input[type=text]"), input);
+	input.value = "10";
+	input.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+	w.eval("calculate()");
+	assert.strictEqual(cell.getAttribute("data-score-modified"), "true");
+	assert.match(shownGrade(w, true), /^90%/);
+});
+
+test("weighted: percent-only category cell rebuilds its points from the rows", () => {
+	const w = load(page(true, WEIGHTED_ROWS).replace(" 26/30 87% B+ ", " 87% B+ "), true);
+	w.eval(`(() => { const d = { earned: 0, total: 10, category: "Quizzes/Projects", name: "x", classKey: getCurrentClassKey() };
+		hypotheticals.push(d); addRow(d); calculate(); })()`);
+	const q = w.document.querySelectorAll(".student-gb-grades-weighted-grades tr")[2].querySelectorAll("td")[2];
+	assert.match(q.textContent, /^26\/40 65%/); // not 0/10 — the class's real points stay in
+});
+
+test("weighted: category totals with thousands separators parse", () => {
+	const html = page(true, WEIGHTED_ROWS).replace(" 26/30 87% B+ ", " 1,026/1,030 99.6% A ");
+	const w = load(html, true);
+	w.eval(`(() => { const d = { earned: 0, total: 10, category: "Quizzes/Projects", name: "x", classKey: getCurrentClassKey() };
+		hypotheticals.push(d); addRow(d); calculate(); })()`);
+	const q = w.document.querySelectorAll(".student-gb-grades-weighted-grades tr")[2].querySelectorAll("td")[2];
+	assert.match(q.textContent, /^1026\/1040 /);
+});
+
 test("unweighted: editing every score to full points gives 100%", () => {
 	const w = load(page(false, UNWEIGHTED_ROWS), false);
 	editAllToFull(w);
@@ -145,3 +176,22 @@ for (const [file, weighted] of [["newPage.html", true], ["newPageUnweighted.html
 		assert.match(shownGrade(w, weighted), weighted ? /^100%/ : /Hypothetical: 100%/);
 	});
 }
+
+test("diagnostics: logs extension clicks and errors, never grades or names", () => {
+	const w = loadScripts(page(true, WEIGHTED_ROWS), ["js/core/content-utilities.js", "js/calculations/content-calculations.js", "js/features/feedback-system.js"]);
+	w.eval(`mode = "weighted"; currentClassId = "test"; buildColumnIndexMap(); saveOriginalCategoryData(); makeScoresEditable();`);
+	const cell = w.document.querySelectorAll("td.points-cell")[2];
+	cell.click();
+	const input = cell.querySelector("input[type=text]");
+	input.value = "9";
+	input.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+	w.eval(`logError(new Error("boom"))`);
+	const d = w.eval("buildDiagnostics()");
+	const parsed = JSON.parse(d);
+	assert.ok(parsed.log.some((l) => l.includes("click row points")), parsed.log.join("\n"));
+	assert.ok(parsed.log.some((l) => l.includes("key Enter in row points")));
+	assert.ok(parsed.log.some((l) => l.includes("ERROR boom")));
+	assert.strictEqual(parsed.rowsCounted, 4);
+	assert.deepStrictEqual(parsed.weightedTable[2].slice(2, 4), ["#/# #% B+", "#/# #% C-"]);
+	for (const secret of ["HW 1", "Quiz 1", "Test Class", "26/30", "7/10"]) assert.ok(!d.includes(secret), `leaked ${secret}`);
+});

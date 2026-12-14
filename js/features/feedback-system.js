@@ -27,7 +27,7 @@ function setupFeedbackSystem() {
         setTimeout(setupFeedbackEvents, 500);
         
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -101,7 +101,7 @@ function setupFeedbackEvents(retries = 0) {
         if (counter) counter.textContent = `${textarea.value.length}/${FGS_FEEDBACK_MAX_LENGTH}`;
 
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -125,7 +125,7 @@ function toggleFeedbackBox() {
             }
         }
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -165,6 +165,7 @@ function handleSendFeedback() {
         }
 
         const category = categorySelect ? categorySelect.value : 'Other';
+        const diagnostics = document.getElementById('fgs-feedback-diagnostics')?.checked ? buildDiagnostics() : '';
 
         // Show sending status
         fgsFeedbackSubmitInProgress = true;
@@ -174,7 +175,7 @@ function handleSendFeedback() {
         showFeedbackStatus('sending', 'Sending...');
 
         // Send via Web3Forms - completely automated
-        sendViaWeb3Forms(feedbackText, category)
+        sendViaWeb3Forms(feedbackText, category, diagnostics)
             .then(() => {
                 // Success
                 fgsLastFeedbackSentAt = Date.now();
@@ -236,14 +237,44 @@ function showFeedbackStatus(type, message) {
         statusSpan.style.opacity = '1';
         
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
 /**
  * Send via Web3Forms - completely automated, user just types and clicks send!
  */
-function sendViaWeb3Forms(feedbackText, category) {
+/**
+ * Grade-free snapshot of what the extension sees on this page, plus the action/error log.
+ * Scores are reduced to their shape ("#/#", "NG/#"); no assignment, class or student names.
+ */
+function buildDiagnostics() {
+    try {
+        const rows = [...document.querySelectorAll('.grades-grid.dataTable tbody tr:not(.hypothetical)')];
+        const shapes = [...new Set(rows.map((r) => maskShape(getCell(r, 'points')?.innerText)))].slice(0, 15);
+        const wt = document.querySelector('.student-gb-grades-weighted-grades');
+        const wtRows = wt ? [...wt.querySelectorAll('tr')].map((tr, i) =>
+            [...tr.querySelectorAll('td')].map((td) => i < 2 ? normLabel(td.innerText) : maskShape(td.innerText))) : null;
+        return JSON.stringify({
+            mode,
+            detected: detectClassType(),
+            rows: rows.length,
+            rowsCounted: rows.filter((r) => rowPoints(r)).length,
+            columnsFound: rows[0] ? Object.keys(COLUMN_SELECTORS).filter((c) => getCell(rows[0], c)) : [],
+            headers: [...document.querySelectorAll('.grades-grid thead th')].map((th) => th.textContent.trim().slice(0, 20)),
+            pointShapes: shapes,
+            weightedTable: wtRows, // category names + weights, scores masked
+            hypotheticals: hypotheticals.length,
+            edits: Object.keys(editedScores).length,
+            window: `${window.innerWidth}x${window.innerHeight}`,
+            log: fgsLog
+        }, null, 1);
+    } catch (error) {
+        return `diagnostics failed: ${error.message}`;
+    }
+}
+
+function sendViaWeb3Forms(feedbackText, category, diagnostics) {
     return new Promise((resolve, reject) => {
         try {
             // Create form data with your Web3Forms access key
@@ -267,6 +298,7 @@ function sendViaWeb3Forms(feedbackText, category) {
             }
             formData.append('page_url', window.location.origin + window.location.pathname);
             formData.append('user_agent', navigator.userAgent);
+            if (diagnostics) formData.append('diagnostics', diagnostics);
 
             // Web3Forms configuration
             formData.append('subject', `Focus Grade Calculator - New Feedback [${category || 'Other'}]`);
@@ -308,18 +340,16 @@ function setupNewFeaturesSection() {
         if (newFeaturesBtn) {
             newFeaturesBtn.addEventListener('click', openNewFeaturesModal);
         }
+        document.getElementById('fgs-actions-btn')?.addEventListener('click', openActionsModal);
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
 /**
- * Opens the new features showcase modal
+ * Opens a modal over the page; modalClass adds a size variant. Closes on ×, a click outside, or Escape (content-main.js).
  */
-// Placeholder: paste the Safari install video link here; until then the card says "coming soon"
-const SAFARI_INSTALL_VIDEO_URL = '';
-
-function openNewFeaturesModal() {
+function openCardModal(title, bodyHTML, modalClass = '') {
     try {
         const backdropId = 'fgs-new-features-backdrop';
         const existingBackdrop = document.getElementById(backdropId);
@@ -332,57 +362,14 @@ function openNewFeaturesModal() {
         backdrop.className = 'fgs-new-features-backdrop';
 
         const modal = document.createElement('div');
-        modal.className = 'fgs-new-features-modal';
+        modal.className = `fgs-new-features-modal ${modalClass}`;
         modal.innerHTML = `
             <div class="fgs-new-features-modal-header">
-                <span>✨ What's New in Focus Grade Calculator</span>
+                <span>${title}</span>
                 <button class="fgs-new-features-close" aria-label="Close">×</button>
             </div>
             <div class="fgs-new-features-modal-body">
-                <div class="fgs-features-grid">
-
-                    <!-- MAIN FEATURE - Top 50% of screen -->
-                    <div class="fgs-feature-card fgs-feature-main">
-                        <div class="fgs-feature-badge-container">
-                            <span class="fgs-feature-badge fgs-badge-new">NEW</span>
-                        </div>
-                        <div class="fgs-feature-icon">🧭</div>
-                        <h3 class="fgs-feature-title">Now Out on Safari!</h3>
-                        <p class="fgs-feature-description">Focus Grade Calculator is now available for Safari on Mac, with the same calculator, GPA tools, and themes you have in Chrome. Find it on the Mac App Store.</p>
-                        <div class="fgs-feature-tags">
-                            <span class="fgs-feature-tag">Safari</span>
-                            <span class="fgs-feature-tag">Mac App Store</span>
-                            ${SAFARI_INSTALL_VIDEO_URL
-                                ? `<a class="fgs-feature-tag" href="${SAFARI_INSTALL_VIDEO_URL}" target="_blank" rel="noopener">▶ How to install</a>`
-                                : '<span class="fgs-feature-tag">▶ Install video coming soon</span>'}
-                        </div>
-                    </div>
-
-                    <!-- SECONDARY FEATURE - Bottom left 25% -->
-                    <div class="fgs-feature-card fgs-feature-secondary">
-                        <div class="fgs-feature-badge-container">
-                            <span class="fgs-feature-badge fgs-badge-fixed">REMOVED</span>
-                        </div>
-                        <div class="fgs-feature-icon">🗑️</div>
-                        <h3 class="fgs-feature-title">Core GPA Removed</h3>
-                        <p class="fgs-feature-description">Core GPA has been removed from the GPA Calculator.</p>
-                    </div>
-
-                    <!-- SECONDARY FEATURE - Bottom right 25% -->
-                    <div class="fgs-feature-card fgs-feature-secondary">
-                        <div class="fgs-feature-badge-container">
-                            <span class="fgs-feature-badge fgs-badge-new">NEW</span>
-                        </div>
-                        <div class="fgs-feature-icon">🔄</div>
-                        <h3 class="fgs-feature-title">Undo & Redo Everything</h3>
-                        <p class="fgs-feature-description">Added assignments, deleted rows, and score edits can all be undone and redone. Use the toolbar buttons or Ctrl+Z / Ctrl+Y.</p>
-                        <div class="fgs-feature-tags">
-                            <span class="fgs-feature-tag">Ctrl+Z / Ctrl+Y</span>
-                            <span class="fgs-feature-tag">Full History</span>
-                        </div>
-                    </div>
-
-                </div>
+                ${bodyHTML}
             </div>
         `;
 
@@ -412,8 +399,83 @@ function openNewFeaturesModal() {
         if (closeBtn) closeBtn.addEventListener('click', closeHandler);
 
     } catch (error) {
-        /* silent */
+        logError(error);
     }
+}
+
+/** "✨ New" button: what changed in this version */
+function openNewFeaturesModal() {
+    openCardModal("✨ What's New in Focus Grade Calculator", `
+    <div class="fgs-features-grid">
+        <!-- MAIN FEATURE - Top 50% of screen -->
+        <div class="fgs-feature-card fgs-feature-main">
+            <div class="fgs-feature-badge-container">
+                <span class="fgs-feature-badge fgs-badge-fixed">FIXED</span>
+            </div>
+            <div class="fgs-feature-icon">🛠️</div>
+            <h3 class="fgs-feature-title">Hypothetical Grades Fixed for Midterms</h3>
+            <p class="fgs-feature-description">Thanks for the reports! Your hypothetical grade now shows up every time, including for the first score you change after switching classes. Sorting or filtering the table no longer loses your changes.</p>
+            <div class="fgs-feature-tags">
+                <span class="fgs-feature-tag">Weighted classes</span>
+                <span class="fgs-feature-tag">Switching classes</span>
+                <span class="fgs-feature-tag">v${(() => { try { return chrome.runtime.getManifest().version; } catch (_) { return ''; } })()}</span>
+            </div>
+        </div>
+
+        <!-- SECONDARY FEATURE - Bottom left 25% -->
+        <div class="fgs-feature-card fgs-feature-secondary">
+            <div class="fgs-feature-badge-container">
+                <span class="fgs-feature-badge fgs-badge-new">TIP</span>
+            </div>
+            <div class="fgs-feature-icon">🚫</div>
+            <h3 class="fgs-feature-title">Remove an Assignment</h3>
+            <p class="fgs-feature-description">Click any score, then type <strong>x</strong> or press the <strong>X</strong> button to leave that assignment out of your grade. Click ↺ to bring it back. See everything else under 💡 What can I do?</p>
+        </div>
+
+        <!-- SECONDARY FEATURE - Bottom right 25% -->
+        <div class="fgs-feature-card fgs-feature-secondary">
+            <div class="fgs-feature-badge-container">
+                <span class="fgs-feature-badge fgs-badge-new">NEW</span>
+            </div>
+            <div class="fgs-feature-icon">🐛</div>
+            <h3 class="fgs-feature-title">Better Bug Reports</h3>
+            <p class="fgs-feature-description">Bug reports can include diagnostics (what the extension detected and the buttons you clicked) so problems get fixed faster. Never your grades or names, and you can uncheck it.</p>
+            <div class="fgs-feature-tags">
+                <span class="fgs-feature-tag">Optional</span>
+                <span class="fgs-feature-tag">No grades sent</span>
+            </div>
+        </div>
+    </div>
+    `);
+}
+
+/** "💡 What can I do?" button: one row per action; click a row to see how, with an example */
+function openActionsModal() {
+    const cell = (html) => `<span class="fgs-demo-cell">${html}</span>`;
+    const typing = (value) => cell(`<span class="fgs-demo-input">${value}</span> / 10`);
+    const changed = cell('<b class="fgs-demo-red">9</b> / 10 <span class="fgs-demo-btn">↺</span>');
+    const excluded = cell('<i>X</i> / 10 <span class="fgs-demo-btn fgs-demo-grey">↺</span>');
+    const arrow = '<span class="fgs-demo-arrow">→</span>';
+    const actions = [
+        ['🚫', 'Exclude an assignment', 'Click its points, type <strong>x</strong>, and press Enter. It stops counting toward your grade.',
+            cell('7 / 10') + arrow + typing('x') + arrow + excluded],
+        ['✏️', 'Change a score', 'Click its points, type a new score, and press Enter. Percent and grade work the same way.',
+            cell('7 / 10') + arrow + typing('9') + arrow + changed],
+        ['↺', 'Put a score back', 'Click the ↺ next to a score you changed or excluded.',
+            changed + arrow + cell('7 / 10')],
+        ['📝', 'Add an assignment', 'Fill in the points in the Grade Calc window and click Add Assignment. It shows up at the top of the table.',
+            '<span class="fgs-demo-input">18</span><span class="fgs-demo-input">20</span><span class="fgs-demo-btn fgs-demo-blue">Add Assignment</span>' + arrow + cell('<span class="fgs-demo-link">Hypothetical 1</span> 18 / 20')],
+        ['🗑️', 'Delete one you added', 'Point at its row in the table and click the red X.',
+            cell('<span class="fgs-demo-link">Hypothetical 1</span> <span class="fgs-demo-btn">X</span>') + arrow + cell('<s>Hypothetical 1</s>')],
+        ['↶', 'Undo a change', 'Click Undo, or press Ctrl+Z (⌘Z on Mac). Reset All clears everything at once.',
+            changed + arrow + '<span class="fgs-demo-btn fgs-demo-blue">↶ Undo</span>' + arrow + cell('7 / 10')]
+    ];
+    openCardModal('💡 What can I do?', actions.map(([icon, title, how, demo], i) => `
+        <details class="fgs-action" name="fgs-actions"${i === 0 ? ' open' : ''}>
+            <summary><span class="fgs-action-icon">${icon}</span>${title}</summary>
+            <p>${how}</p>
+            <div class="fgs-demo" aria-hidden="true">${demo}</div>
+        </details>`).join(''), 'fgs-modal-slim');
 }
 
 // Make functions globally available

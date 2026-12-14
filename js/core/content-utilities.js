@@ -40,8 +40,64 @@ let lastDetectedClassValue = null;
 let classChangeTimeoutId = null;
 let classChangePollingId = null;
 
+// True once the user opens "Calculate grades" for this class; false again when the class changes
+let scoreEditingOn = false;
+
 // Dynamic column detection — maps column names to CSS selectors or header indices
 let columnIndexMap = null;
+
+// ===========================================
+// DIAGNOSTICS LOG — in memory only, sent only with feedback when the user leaves
+// "Include diagnostics" checked. Records what the extension did, never grades,
+// names, or typed values. Cleared on page reload.
+// ===========================================
+const FGS_LOG_MAX = 80;
+let fgsLog = [];
+
+function logEvent(text) {
+	const line = `${new Date().toISOString().slice(11, 19)} ${text}`;
+	if (fgsLog[fgsLog.length - 1]?.slice(9) === text) return; // skip exact repeats
+	fgsLog.push(line);
+	if (fgsLog.length > FGS_LOG_MAX) fgsLog.shift();
+}
+
+function logError(error) {
+	const where = (error?.stack || "").split("\n")[1]?.trim().replace(/^at /, "").replace(/chrome-extension:\/\/[^/]+\//, "") || "";
+	logEvent(`ERROR ${String(error?.message || error).slice(0, 150)} @ ${where}`);
+}
+
+// Shape of a cell with every number masked: "159/192 83% B" → "#/# #% B"
+function maskShape(text) {
+	return (text || "").replace(/\s+/g, " ").trim().replace(/\d[\d,.]*/g, "#").slice(0, 40);
+}
+
+// Grade-free name for a clicked element: popup ids/labels, or gradebook column + row kind
+function describeTarget(el) {
+	const named = el.closest("[id^='fgs-'], [aria-label], [title]");
+	const row = el.closest(".grades-grid tbody tr");
+	if (row) {
+		const td = el.closest("td");
+		const col = Object.keys(COLUMN_SELECTORS).find((c) => td && getCell(row, c) === td) || "cell";
+		const btn = el.closest("button");
+		return `${row.classList.contains("hypothetical") ? "hypothetical" : "row"} ${col}${btn ? ` button(${btn.title || "?"})` : ""}`;
+	}
+	if (el.closest(".student-gb-grades-weighted-grades")) return "weighted-table";
+	if (named?.id?.startsWith("fgs-")) return `#${named.id}`;
+	return `${el.tagName.toLowerCase()}${named ? ` "${(named.getAttribute("aria-label") || named.title || "").slice(0, 40)}"` : ""}.${(el.className || "").toString().split(" ")[0]}`;
+}
+
+// Only interactions with the extension: its popup/modals, and the gradebook cells it makes editable
+const FGS_LOG_SCOPE = "#focus-grade-simulator-popup, [id^='fgs-'], [class^='fgs-'], .grades-grid tbody, .student-gb-grades-weighted-grades";
+document.addEventListener("click", (e) => {
+	if (e.target.closest?.(FGS_LOG_SCOPE)) logEvent(`click ${describeTarget(e.target)}`);
+}, true);
+document.addEventListener("keydown", (e) => {
+	if (!e.target.closest?.(FGS_LOG_SCOPE)) return;
+	const combo = (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key);
+	if (e.key === "Enter" || e.key === "Escape" || e.key === "Tab" || combo) {
+		logEvent(`key ${combo ? "ctrl+" : ""}${e.key} in ${describeTarget(e.target)}`);
+	}
+}, true);
 
 /**
  * AUTO-DETECTION: Determines if current class is weighted or unweighted
@@ -111,11 +167,12 @@ function setupClassChangeMonitoring() {
                 if (sel.value !== lastDetectedClassValue) {
                     handleClassChange();
                 }
-            } catch (_) { /* silent */ }
+                syncTable();
+            } catch (_) { logError(_); }
         }, 1500);
 
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -136,6 +193,8 @@ function handleClassChange() {
         }
         
         lastDetectedClassValue = newClassValue;
+        logEvent("class changed");
+        scoreEditingOn = false;
         
         // Cancel any pending class change timeout from a previous rapid switch
         if (classChangeTimeoutId) {
@@ -156,10 +215,12 @@ function handleClassChange() {
         scoreEditHistory = [];
         scoreRedoHistory = [];
         fgsRowIdCounter = 0;
+        lastClassKey = null; // else calculate() sees a "new" class and drops the first edit made in it
 
         // Remove hypothetical displays and modified score markers
         clearDisplays();
         document.querySelectorAll(".hypothetical").forEach((e) => e.remove());
+        syncEmptyTable();
         document.querySelectorAll("[data-score-modified]").forEach((e) => e.removeAttribute("data-score-modified"));
         document.querySelectorAll("[data-fgs-edit-bound]").forEach((e) => e.removeAttribute("data-fgs-edit-bound"));
 
@@ -185,7 +246,7 @@ function handleClassChange() {
         }, 1000); // Give time for Focus to load new class data
         
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -201,6 +262,11 @@ function getLetterGrade(percent) {
         if (percent >= 70) return "C";
         if (percent >= 60) return "D";
         return "F";
+}
+
+// Category names compare case- and whitespace-insensitively (header text can wrap across lines)
+function normLabel(text) {
+        return (text || "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 /**

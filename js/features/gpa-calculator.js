@@ -450,7 +450,7 @@ function extractBaselineGPAStats(forceRetry = true) {
         
     } catch (error) {
         gpaCalculatorData.baselineStats = null;
-        /* silent */
+        logError(error);
     }
 }
 
@@ -560,9 +560,10 @@ function extractLetterFromGradeCell(cell) {
     const text = cell.textContent.trim().toUpperCase();
     if (!text || text === 'NG' || text === '--') return '';
     if (text === 'EX' || text.includes('EXEMPT')) return 'EX';
-    const match = text.match(/([A-F](?:\+)?)(?!.*[A-F])/);
-    if (!match) return '';
-    return normalizeBCPSLetter(match[1]);
+    // The letter must stand alone ("58% F", "B+"): "INC" is not a C and "NC" is not a C
+    const letters = text.match(/(?<![A-Z])[A-F]\+?(?![A-Z+])/g);
+    if (!letters) return '';
+    return normalizeBCPSLetter(letters[letters.length - 1]);
 }
 
 /**
@@ -730,7 +731,7 @@ function extractClassData() {
         });
 
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -816,35 +817,15 @@ function extractAllClassData() {
 				// Build entries for each semester that has data
 				const semesters = [];
 
-				// Semester 1: computed from quarters, OR fallback to S1 column grade
-				if (sem1Analysis) {
-					semesters.push({
-						semesterType: 'S1',
-						semesterGrade: sem1Analysis.semesterLetter,
-						gradeSource: 'computed'
-					});
-				} else if (s1DirectGrade) {
-					semesters.push({
-						semesterType: 'S1',
-						semesterGrade: s1DirectGrade,
-						gradeSource: 'column'
-					});
-				}
-
-				// Semester 2: computed from quarters, OR fallback to S2 column grade
-				if (sem2Analysis) {
-					semesters.push({
-						semesterType: 'S2',
-						semesterGrade: sem2Analysis.semesterLetter,
-						gradeSource: 'computed'
-					});
-				} else if (s2DirectGrade) {
-					semesters.push({
-						semesterType: 'S2',
-						semesterGrade: s2DirectGrade,
-						gradeSource: 'column'
-					});
-				}
+				// The semester grade Focus posted is the real one (EOC weighting, teacher overrides);
+				// only compute from quarters when it isn't posted yet
+				[['S1', s1DirectGrade, sem1Analysis], ['S2', s2DirectGrade, sem2Analysis]].forEach(([semesterType, posted, analysis]) => {
+					if (posted && posted !== 'EX') {
+						semesters.push({ semesterType, semesterGrade: posted, gradeSource: 'column' });
+					} else if (analysis) {
+						semesters.push({ semesterType, semesterGrade: analysis.semesterLetter, gradeSource: 'computed' });
+					}
+				});
 
 				// Determine per-semester credits from Credits column
 				let perSemCredits;
@@ -885,7 +866,7 @@ function extractAllClassData() {
 		});
 
 	} catch (error) {
-		// Silent error handling
+		logError(error);
 	}
 }
 
@@ -898,7 +879,7 @@ function autoSelectClasses() {
         gpaCalculatorData.selectedClasses = gpaCalculatorData.classes.slice(0, 7);
         
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -919,7 +900,7 @@ function showGPAModeSelect() {
 
 		setPopupSizeForInterface('mode-selection');
 	} catch (error) {
-		// Silent error handling
+		logError(error);
 	}
 }
 
@@ -959,11 +940,11 @@ function showGPAStep(stepNumber) {
             const disclaimerText = document.getElementById('fgs-gpa-disclaimer-text');
             if (disclaimerText) {
                 if (selectedSemester === 'semester2') {
-                    disclaimerText.textContent = '📘 Uses BCPS Policy 6000.1: 37.5% Q3, 37.5% Q4, 25% Semester Exam with the 2-of-3 passing rule.';
+                    disclaimerText.textContent = '📘 Uses BCPS Policy 4000 (formerly 6000.1): 37.5% Q3, 37.5% Q4, 25% Semester Exam with the 2-of-3 passing rule.';
                 } else if (selectedSemester === 'fullYear') {
-                    disclaimerText.textContent = '📘 Uses BCPS Policy 6000.1 for both semesters. Full year averages both semester grades.';
+                    disclaimerText.textContent = '📘 Uses BCPS Policy 4000 (formerly 6000.1) for both semesters. Full year counts each semester grade as half the credits for the class.';
                 } else {
-                    disclaimerText.textContent = '📘 Uses BCPS Policy 6000.1: 37.5% Q1, 37.5% Q2, 25% Semester Exam with the 2-of-3 passing rule.';
+                    disclaimerText.textContent = '📘 Uses BCPS Policy 4000 (formerly 6000.1): 37.5% Q1, 37.5% Q2, 25% Semester Exam with the 2-of-3 passing rule.';
                 }
             }
         }
@@ -971,7 +952,7 @@ function showGPAStep(stepNumber) {
         gpaCalculatorData.currentStep = stepNumber;
 
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -1204,7 +1185,7 @@ function renderClassList() {
         updateAddClassDropdown();
         
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -1269,13 +1250,16 @@ function updateClassSemesterPreview(classData, classElement, semesterType) {
             passesTwoOfThree: analysis.passesTwoOfThree
         };
 
-        const labelPrefix = selectedSemester === 'fullYear' ? 'Year Grade:' : 'Semester Grade:';
+        const labelPrefix = selectedSemester === 'fullYear' ? 'Semester Grades:' : 'Semester Grade:';
         const previewLabel = classElement.querySelector('.fgs-gpa-semester-label');
         if (previewLabel) {
             previewLabel.textContent = labelPrefix;
         }
 
-        previewSpan.textContent = analysis.semesterLetter + ' (' + analysis.totalPoints.toFixed(1) + ' pts)' + (analysis.passesTwoOfThree ? '' : ' - Fails 2/3');
+        const describe = (a) => a.semesterLetter + ' (' + a.totalPoints.toFixed(1) + ' pts)' + (a.passesTwoOfThree ? '' : ' - Fails 2/3');
+        previewSpan.textContent = selectedSemester === 'fullYear'
+            ? [['S1', analysis.semester1], ['S2', analysis.semester2]].filter(([, a]) => a).map(([label, a]) => label + ' ' + describe(a)).join(' · ')
+            : describe(analysis);
         previewSpan.classList.remove('fgs-gpa-semester-pass', 'fgs-gpa-semester-fail');
 
         if (analysis.passesTwoOfThree && analysis.semesterLetter !== 'F') {
@@ -1285,7 +1269,7 @@ function updateClassSemesterPreview(classData, classElement, semesterType) {
         }
 
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -1319,7 +1303,7 @@ function updateAddClassDropdown() {
         dropdown.style.display = availableClasses.length > 0 ? 'block' : 'none';
         
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -1333,7 +1317,7 @@ function removeClass(classId) {
         adjustPopupSize();
         
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -1350,7 +1334,7 @@ function addClass(classId) {
         }
         
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -1394,12 +1378,16 @@ function calculateGPAs() {
             };
             
             const credits = classData.userCredits ?? classData.credits ?? 0.5;
-            const basePoints = getUnweightedPoints(analysis.semesterLetter);
-            const weightedPoints = getWeightedPoints(analysis.semesterLetter, classData.type);
-            
+            // Each semester is its own grade on the transcript: a full-year class counts as two
+            // half-credit grades, never one averaged letter (A + F is 2.0 for the year, not F)
+            const semesters = selectedSemester === 'fullYear'
+                ? [analysis.semester1, analysis.semester2].filter(Boolean)
+                : [analysis];
             totalCredits += credits;
-            totalUnweightedPoints += basePoints * credits;
-            totalWeightedPoints += weightedPoints * credits;
+            semesters.forEach((semester) => {
+                totalUnweightedPoints += getUnweightedPoints(semester.semesterLetter) * credits / semesters.length;
+                totalWeightedPoints += getWeightedPoints(semester.semesterLetter, classData.type) * credits / semesters.length;
+            });
             
             classResults.push({
                 id: classData.id,
@@ -1484,8 +1472,7 @@ function calculateGPAs() {
             warnings
         };
     } catch (error) {
-        /* silent */
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -2001,7 +1988,7 @@ function renderForgivenessPanel() {
 
 		renderForgivenessResults();
 	} catch (error) {
-		// Silent error handling
+		logError(error);
 	}
 }
 
@@ -2126,7 +2113,7 @@ function renderForgivenessResults() {
 		}
 
 	} catch (error) {
-		// Silent error handling
+		logError(error);
 	}
 }
 
@@ -2161,7 +2148,7 @@ function showForgivenessPanel() {
 			if (typeof adjustPopupSize === 'function') adjustPopupSize();
 		}, 100);
 	} catch (error) {
-		// Silent error handling
+		logError(error);
 	}
 }
 
@@ -2211,7 +2198,7 @@ function addManualForgivenessClass() {
 		calculateForgiveness();
 		renderForgivenessPanel();
 	} catch (error) {
-		// Silent error handling
+		logError(error);
 	}
 }
 
@@ -2225,7 +2212,7 @@ function removeManualForgivenessClass(classId) {
 		calculateForgiveness();
 		renderForgivenessPanel();
 	} catch (error) {
-		// Silent error handling
+		logError(error);
 	}
 }
 
@@ -2298,7 +2285,7 @@ function renderResults() {
         }
         
     } catch (error) {
-        // Silent error handling for production
+        logError(error);
     }
 }
 
@@ -2310,7 +2297,7 @@ function setPopupSizeForInterface(interfaceType) {
 
         const sizePresets = {
             'mode-selection': { width: '330px', maxHeight: '500px' },
-            'grade-calculator': { width: '330px', maxHeight: '500px' },
+            'grade-calculator': { width: '330px', maxHeight: 'min(560px, calc(100vh - 40px))' },
             'gpa-calculator': { width: '330px', maxHeight: '500px' },
             'gpa-results': { width: '330px', maxHeight: '500px' }
         };
@@ -2325,7 +2312,7 @@ function setPopupSizeForInterface(interfaceType) {
         popup.style.height = '';
         popup.dataset.fgsActiveInterface = interfaceType;
     } catch (error) {
-        // Silent error handling
+        logError(error);
     }
 }
 
@@ -2336,7 +2323,7 @@ function adjustPopupSize() {
         popup.style.height = '';
         setPopupSizeForInterface(determineActiveInterface());
     } catch (error) {
-        // Silent error handling
+        logError(error);
     }
 }
 

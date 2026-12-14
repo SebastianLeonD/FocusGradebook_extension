@@ -103,6 +103,20 @@ test("a class with no exam grade is skipped and reported", () => {
 	assert.strictEqual(p.includedCount, 2);
 });
 
+test("full year counts each semester's grade separately (one failed semester isn't a failed year)", () => {
+	const w = fixture();
+	w.eval("gpaCalculatorData.selectedSemester = 'fullYear'; gpaCalculatorData.selectedClasses = gpaCalculatorData.classes.filter(c => c.name === 'ENG HON 4');");
+	const c = byName(w, "ENG HON 4");
+	// S1: A, A, A → A.  S2: F, F, A → fails 2-of-3 → F.  One credit for the year.
+	Object.assign(c.quarters, { q1: "A", q2: "A", s1Exam: "A", q3: "F", q4: "F", s2Exam: "A" });
+	c.credits = 1;
+	w.eval("calculateGPAs()");
+	const p = w.eval("gpaCalculatorData.projectedGPAs");
+	assert.strictEqual(p.addedCredits, 1);
+	assert.strictEqual(p.unweighted, 2);   // (A 4.0 + F 0) / 2
+	assert.strictEqual(p.weighted, 2.5);   // Honors: (A 5.0 + F 0) / 2
+});
+
 const live = savedPage("newPageGPA.html");
 test("saved live page newPageGPA.html: baseline and classes scrape", { skip: !live && "not saved locally" }, () => {
 	const w = load(live);

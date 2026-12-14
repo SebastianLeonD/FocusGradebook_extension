@@ -18,7 +18,7 @@ Every session, follow this order:
 - **UI**: All injected via JS template strings — no separate HTML/CSS for the popup
 - **APIs**: Chrome Extensions API (tabs, runtime, action), Web3Forms (anonymous feedback)
 - **Target site**: Focus Student Information System (`focusschoolsoftware.com`)
-- **Version**: 1.7.6 (published on Chrome Web Store)
+- **Version**: 1.7.7 (published on Chrome Web Store)
 - **Indentation**: Tabs (not spaces)
 
 ## Project Structure
@@ -140,7 +140,7 @@ Files depend on earlier scripts' globals. Changing this order will break the ext
 ## Deployment
 
 1. Update `version` in `manifest.json`
-2. Run `node --check` on all JS files
+2. Run `node --check` on all JS files, then `cd tests && npm test` — `browser.test.js` must pass, not skip
 3. Zip ONLY the extension files into the parent `Extensions/` folder: `zip -r ../focus-grade-calculator-v<version>.zip manifest.json 16.png 32.png 48.png 128.png js popup -x "*.DS_Store"` (never zip the whole directory — `.git/`, `advertising-video/`, docs, and old zips don't belong in the package)
 4. Upload to [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole)
 5. Submit for review

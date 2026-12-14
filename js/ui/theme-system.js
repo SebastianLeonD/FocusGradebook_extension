@@ -140,7 +140,7 @@ function applyPopupTheme(themeName) {
         }, 50);
         
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -153,7 +153,7 @@ function applySizingForCurrentInterface() {
             setPopupSizeForInterface(determineActiveInterface());
         }
     } catch (error) {
-        /* silent */
+        logError(error);
     }
 }
 
@@ -243,7 +243,8 @@ function generateThemedCSS(theme) {
         }
         
         .fgs-popup-header {
-            background: ${theme.isTransparent ? 'rgba(240, 240, 240, 0.95)' : 'rgba(0, 0, 0, 0.15)'};
+            /* Solid, so content scrolling under the sticky header doesn't show through */
+            background: ${theme.isTransparent ? 'rgba(240, 240, 240, 0.95)' : `linear-gradient(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.15)), ${theme.gradient.match(/#[0-9a-f]{6}/i)[0]}`};
             ${theme.isTransparent ? popupBackdrop : ''}
             padding: 8px 10px;
             border-radius: 12px 12px 0 0;
@@ -496,6 +497,23 @@ function generateThemedCSS(theme) {
             border-radius: 4px;
             margin-bottom: 8px;
             line-height: 1.4;
+        }
+
+        .fgs-actions-btn {
+            align-self: flex-start;
+            font-size: 11px;
+            font-weight: 600;
+            color: ${theme.textColor};
+            background: ${theme.buttonSecondary};
+            border: none;
+            border-radius: 12px;
+            padding: 5px 10px;
+            margin-bottom: 8px;
+            cursor: pointer;
+        }
+
+        .fgs-actions-btn:hover {
+            opacity: 0.85;
         }
 
         .fgs-mode-btn {
@@ -1145,7 +1163,9 @@ function generateThemedCSS(theme) {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
             width: 100%;
+            box-sizing: border-box;
         }
         
         .fgs-gpa-semester-label {
@@ -1160,14 +1180,15 @@ function generateThemedCSS(theme) {
             font-weight: 600;
             font-size: 11px;
             color: ${theme.textColor};
+            text-align: right;
         }
         
         .fgs-gpa-semester-pass {
-            color: #28a745 !important;
+            color: ${isLightTheme ? '#1e7e34' : '#6ee7a0'} !important;
         }
         
         .fgs-gpa-semester-fail {
-            color: #dc3545 !important;
+            color: ${isLightTheme ? '#c82333' : '#ff9a9a'} !important;
         }
         
         .fgs-gpa-no-classes,
@@ -1388,12 +1409,12 @@ function generateThemedCSS(theme) {
         
         .fgs-gpa-delta-summary.up .summary-new,
         .fgs-gpa-delta-summary.up .summary-delta {
-            color: #28a745;
+            color: ${isLightTheme ? '#1e7e34' : '#6ee7a0'};
         }
         
         .fgs-gpa-delta-summary.down .summary-new,
         .fgs-gpa-delta-summary.down .summary-delta {
-            color: #dc3545;
+            color: ${isLightTheme ? '#c82333' : '#ff9a9a'};
         }
         
         .fgs-gpa-delta-summary.up {
@@ -1967,6 +1988,143 @@ function generateThemedCSS(theme) {
             flex-direction: column;
             overflow: hidden;
             border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .fgs-new-features-modal.fgs-modal-slim {
+            width: 400px;
+        }
+
+        .fgs-modal-slim,
+        .fgs-modal-slim button {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        .fgs-modal-slim .fgs-new-features-modal-body {
+            padding: 4px 20px 12px;
+        }
+
+        .fgs-action {
+            color: white;
+            font-size: 13px;
+            line-height: 1.5;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .fgs-action:last-child {
+            border-bottom: none;
+        }
+
+        .fgs-action summary {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 0;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            list-style: none;
+        }
+
+        .fgs-action summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .fgs-action summary::after {
+            content: "+";
+            margin-left: auto;
+            font-size: 18px;
+            line-height: 1;
+            opacity: 0.7;
+        }
+
+        .fgs-action[open] summary::after {
+            content: "−";
+        }
+
+        .fgs-action summary:hover {
+            color: #ffd54f;
+        }
+
+        .fgs-action summary:focus-visible {
+            outline: 2px solid #ffd54f;
+            outline-offset: 2px;
+        }
+
+        .fgs-action-icon {
+            width: 22px;
+            text-align: center;
+        }
+
+        .fgs-action p {
+            margin: 0 0 10px;
+            color: rgba(255, 255, 255, 0.85);
+        }
+
+        .fgs-demo {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 14px;
+            padding: 12px;
+            border-radius: 6px;
+            background: #ffffff;
+            color: #212529;
+            font-size: 12px;
+        }
+
+        .fgs-demo-cell {
+            padding: 4px 8px;
+            border: 1px solid #c9d3df;
+            background: #ddeeff;
+            white-space: nowrap;
+        }
+
+        .fgs-demo-cell s {
+            color: #6c757d;
+        }
+
+        .fgs-demo-input {
+            display: inline-block;
+            min-width: 22px;
+            padding: 1px 5px;
+            border: 2px solid #2a7fdc;
+            border-radius: 3px;
+            background: #ffffff;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .fgs-demo-btn {
+            display: inline-block;
+            padding: 1px 5px;
+            border-radius: 3px;
+            background: #dc3545;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .fgs-demo-grey {
+            background: #6c757d;
+        }
+
+        .fgs-demo-blue {
+            padding: 4px 8px;
+            background: #1f6fc4;
+        }
+
+        .fgs-demo-red {
+            color: #dc3545;
+        }
+
+        .fgs-demo-link {
+            color: #2c5aa0;
+        }
+
+        .fgs-demo-arrow {
+            color: #6c757d;
         }
 
         .fgs-new-features-modal-header {

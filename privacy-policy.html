@@ -49,7 +49,7 @@
     <h1>Privacy Policy for Focus Grade Calculator</h1>
 
     <p><strong>Effective Date:</strong> September 18, 2025<br>
-    <strong>Last Updated:</strong> December 2, 2026</p>
+    <strong>Last Updated:</strong> December 11, 2026</p>
 
     <h2>Overview</h2>
     <p>Focus Grade Calculator (the "Extension") is a browser extension for Chrome and Safari that helps students calculate hypothetical grades within the Focus Student Information System (SIS) gradebook. This privacy policy describes what user data we collect, how we handle it, how we store it, and how we share it.</p>
@@ -75,7 +75,7 @@
     <p>This data remains on your device, is never transmitted externally, and can be cleared at any time by clearing your browser data or uninstalling the Extension.</p>
 
     <h2>3. Data We Collect and Transmit</h2>
-    <p>The Extension collects and transmits data <strong>only</strong> when you voluntarily submit feedback through the built-in feedback form. No data is ever collected automatically, passively, or without your explicit action.</p>
+    <p>The Extension collects and transmits data <strong>only</strong> when you voluntarily submit feedback through the built-in feedback form. No data ever leaves your browser automatically or without your explicit action.</p>
     <p>When you choose to submit feedback, the following data is sent to an external service:</p>
     <ul>
         <li><strong>Feedback message</strong>: The text you type into the feedback form</li>
@@ -83,6 +83,16 @@
         <li><strong>Page URL</strong>: The domain and path of the Focus gradebook page (e.g., <code>https://example.focusschoolsoftware.com/focus/Modules.php</code>). The domain portion identifies the school district, but query parameters (which may contain student-specific identifiers) are excluded.</li>
         <li><strong>User agent string</strong>: Your browser type, version, and operating system (e.g., "Chrome 120 on Windows 10")</li>
         <li><strong>Timestamp</strong>: The date and time of submission</li>
+        <li><strong>Diagnostics</strong> (only if the "Include diagnostics" box is checked; you can uncheck it before sending): a technical snapshot of how the Extension sees the page and what it did, used only to reproduce and fix bugs. It contains:
+            <ul>
+                <li>Whether the class was detected as weighted or unweighted, how many assignment rows were found and could be read, which table columns were found, and the column header labels</li>
+                <li>The <em>format</em> of score cells with every number replaced by "#" (for example, "#/# #% B"), never the scores themselves</li>
+                <li>Grading category names and their weights</li>
+                <li>How many hypothetical assignments and edited scores were active, and the browser window size</li>
+                <li>A log of up to 80 recent actions inside the Extension during this page visit (for example, "clicked Add", "pressed Enter in a points cell") and any errors the Extension hit. Typed values are never logged.</li>
+            </ul>
+            Diagnostics never include assignment names, scores, grades, class or teacher names, or your name or student ID. The action log is kept only in your browser's memory, is deleted when you leave or reload the page, and is never sent unless you submit feedback.
+        </li>
     </ul>
     <p>We do not collect your name, email address, student ID, IP address, grades, or any other personally identifiable information. Feedback is anonymous — we cannot identify who sent it.</p>
 
@@ -167,7 +177,7 @@
         <li><strong>Personal communications</strong>: Not collected, not transmitted, not stored.</li>
         <li><strong>Location</strong>: Not collected, not transmitted, not stored.</li>
         <li><strong>Web browsing activity</strong>: The page URL (domain and path only) is collected when the user voluntarily submits feedback. This is used solely for debugging and is not used for tracking. See Section 3.</li>
-        <li><strong>User activity</strong>: Not collected, not transmitted, not stored.</li>
+        <li><strong>User activity</strong>: A short log of clicks and key presses inside the Extension (not on other pages, and never typed values) is kept in memory for the current page visit and sent only if the user submits feedback with "Include diagnostics" checked. Used solely for debugging. See Section 3.</li>
         <li><strong>Website content</strong>: Grade data displayed on Focus SIS pages is read and processed locally in the browser for calculation purposes. This data is never transmitted externally. See Section 1.</li>
     </ul>
     <p>No data is sold to third parties. No data is used for purposes unrelated to the Extension's core functionality. No data is used for creditworthiness or lending purposes.</p>

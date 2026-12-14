@@ -72,7 +72,7 @@
 
                         applySizingForCurrentInterface();
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         };
 
@@ -93,6 +93,7 @@
 
                 // Build column index map for dynamic column detection
                 buildColumnIndexMap();
+                logEvent(`calculator launched mode=${mode}`);
 
                 // Save original rows early so Reset All can always restore
                 if (typeof saveOriginalRows === 'function') {
@@ -100,7 +101,10 @@
                 }
 
                 // Warn if Focus didn't load the points/score column
-                if (!getCell(document.querySelector('.grades-grid.dataTable tbody tr'), 'points')) {
+                const firstRow = document.querySelector('.grades-grid.dataTable tbody tr');
+                if (!firstRow) {
+                        showToast('No assignments here yet. Add your own below to see what grade they would give you.', 'info', 6000);
+                } else if (!getCell(firstRow, 'points')) {
                         if (typeof showToast === 'function') {
                                 showToast('No Points column detected — grades may be inaccurate. Try going to the home page, opening a class that has the Points column, then switching to this class from the dropdown.', 'warning', 6000);
                         }
@@ -138,12 +142,16 @@
                         if (typeof makeScoresEditable === 'function') {
                         makeScoresEditable();
                         }
+                        scoreEditingOn = true;
+                        if (mode === "unweighted" && document.querySelector('.dataTable-clearFiltersButton:not(.hidden)')) {
+                                showToast('This table has a filter on, so some assignments are hidden. Click "Clear Filters" to count all of them.', 'warning', 8000);
+                        }
                 }, 300); // Reduced from 500ms to 300ms
 
                 }, 100);
 
         } catch (error) {
-                /* silent */
+                logError(error);
         }
         };
 
@@ -205,7 +213,7 @@
                         }
 
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 
@@ -252,7 +260,7 @@
                                 // Per request: do not auto-enable editing; user must click Grade Calculator
                         }, 50);
                 } catch (error) {
-                        /* silent */
+                        logError(error);
                 }
         }
         /**
@@ -267,7 +275,7 @@
                                 helpModal.style.display = "block";
                         }
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         };
 
@@ -319,7 +327,7 @@
                         }
 
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         };
 
@@ -376,7 +384,7 @@
                                 }, 150); // Increased timeout for better reliability
                         }
                 } catch (error) {
-                        /* silent */
+                        logError(error);
                         isPopupInitializing = false;
                 }
         }
@@ -436,7 +444,7 @@
                         }
 
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 
@@ -456,7 +464,7 @@
                                 applySizingForCurrentInterface();
                         }, 100);
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 
@@ -489,7 +497,7 @@
                         document.body.appendChild(helpModal);
                         setupHelpEvents();
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 
@@ -520,7 +528,7 @@
                                 }
                         });
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 
@@ -533,7 +541,7 @@
                                 helpModal.style.display = "none";
                         }
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 
@@ -662,7 +670,7 @@
                                                         e.stopPropagation();
                                                         handler(e);
                                                 } catch (error) {
-                                                        // Silent error handling for production
+                                                        logError(error);
                                                 }
                                         });
                                 }
@@ -726,7 +734,7 @@
                                                 redo();
                                         }
                                 } catch (error) {
-                                        // Silent error handling for production
+                                        logError(error);
                                 }
                         });
 
@@ -760,7 +768,7 @@
                         }, 100);
 
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 
@@ -783,7 +791,7 @@
                                                         e.stopPropagation();
                                                         handler(e);
                                                 } catch (error) {
-                                                        // Silent error handling for production
+                                                        logError(error);
                                                 }
                                         });
                                 }
@@ -1099,6 +1107,12 @@
                                 if (typeof autoSelectClasses === 'function') {
                                         autoSelectClasses();
                                 }
+                                // Start on the semester Focus has grades for (Q3/Q4 posted → Semester 2, else Semester 1)
+                                const semesterSelect = document.getElementById("fgs-gpa-semester-select");
+                                if (semesterSelect && gpaCalculatorData.classes.length > 0) {
+                                        semesterSelect.value = gpaCalculatorData.classes.some(c => c.hasS2Grades) ? "semester2" : "semester1";
+                                        semesterSelect.dispatchEvent(new Event("change"));
+                                }
                                 if (typeof showGPAStep === 'function') {
                                         showGPAStep(1);
                                 }
@@ -1124,7 +1138,7 @@
                         });
 
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 
@@ -1163,7 +1177,7 @@
                                         document.addEventListener("mouseup", stopDrag);
                                         e.preventDefault();
                                 } catch (error) {
-                                        // Silent error handling for production
+                                        logError(error);
                                 }
                         });
                         function handleDrag(e) {
@@ -1177,7 +1191,7 @@
                                         floatingPopup.style.top = newTop + "px";
                                         floatingPopup.style.right = "auto";
                                 } catch (error) {
-                                        // Silent error handling for production
+                                        logError(error);
                                 }
                         }
                         function stopDrag() {
@@ -1200,7 +1214,7 @@
                                 if (rect.top > maxTop) floatingPopup.style.top = Math.max(0, maxTop) + "px";
                         });
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 
@@ -1226,7 +1240,7 @@
                                 }
                         });
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 
@@ -1262,7 +1276,7 @@
                         setupClassChangeMonitoring();
                         isInitialized = true;
                 } catch (error) {
-                        // Silent error handling for production
+                        logError(error);
                 }
         }
 

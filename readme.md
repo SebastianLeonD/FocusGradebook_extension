@@ -10,7 +10,7 @@ A Chrome and Safari extension that lets students simulate hypothetical assignmen
 - **GPA Calculator** for projected GPAs based on current grades
 - **Multiple themes** to customize the popup appearance
 - **Undo/Redo** for easy management of hypothetical assignments
-- **100% local** — no data ever leaves your browser
+- **100% local** — grades are calculated in your browser and never sent anywhere
 
 ## Install
 
@@ -32,7 +32,7 @@ Available on the [Chrome Web Store](https://chromewebstore.google.com/detail/foc
 ## Privacy
 
 - All calculations happen locally in your browser
-- No data is collected, stored, or transmitted
+- Nothing is sent anywhere unless you submit the optional feedback form (your message, plus optional diagnostics with no grades or names)
 - No personal information is accessed
 - Only activates on Focus gradebook pages
 
