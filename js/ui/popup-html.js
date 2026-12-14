@@ -51,7 +51,13 @@ function getPopupHTML() {
                 </div>
                 <button class="fgs-mode-btn" id="fgs-mode-grade">📊 Calculate grades</button>
                 <button class="fgs-mode-btn fgs-mode-btn-gpa" id="fgs-mode-gpa">🎓 GPA Calculator</button>
-                <button class="fgs-mode-btn" id="fgs-mode-semester">🧮 Semester Grade Lookup</button>
+                <div class="fgs-update-note" id="fgs-update-note" hidden>
+                    <span class="fgs-update-note-tag">NEW</span>
+                    <button type="button" class="fgs-update-note-close" id="fgs-update-note-close" aria-label="Dismiss">×</button>
+                    <strong>Semester grades, right here</strong>
+                    <p>You don't need the Bee-Man calculator anymore. Tap your quarter grades and see what you need on the exam.</p>
+                    <button class="fgs-mode-btn" id="fgs-mode-semester">🧮 Semester Grade Lookup</button>
+                </div>
             </div>
             
             <!-- AUTO-DETECTED GRADE CALCULATOR FORM -->

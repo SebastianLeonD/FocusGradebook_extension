@@ -693,6 +693,19 @@
                         safeAddListener("fgs-mode-grade", "click", window.launchGradeCalculator);
                         safeAddListener("fgs-mode-gpa", "click", window.launchGPACalculator);
                         safeAddListener("fgs-mode-semester", "click", openSemesterLookup);
+
+                        // Point out the newest feature the first time the calculator opens after an update.
+                        // Change the value when there is something new to point out.
+                        const updateNote = document.getElementById("fgs-update-note");
+                        try {
+                                if (localStorage.getItem("fgs-seen-note") !== "semester-lookup") {
+                                        updateNote.hidden = false;
+                                        localStorage.setItem("fgs-seen-note", "semester-lookup");
+                                }
+                        } catch (error) { /* localStorage unavailable */ }
+                        const dismissUpdateNote = () => { updateNote.hidden = true; };
+                        safeAddListener("fgs-update-note-close", "click", dismissUpdateNote);
+                        safeAddListener("fgs-mode-semester", "click", dismissUpdateNote);
                         safeAddListener("fgs-back", "click", window.showModeSelection);
 
                         // Calculator functionality

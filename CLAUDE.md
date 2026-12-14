@@ -120,7 +120,7 @@ Files depend on earlier scripts' globals. Changing this order will break the ext
 - **Web3Forms API key** is in `feedback-system.js` (public, anonymous-only endpoint)
 - **No database** — all state is in-memory JS variables, cleared on page reload
 - **No auth** — reads publicly visible DOM on the user's own grades page
-- **localStorage key**: `fgs-selected-theme` — persists theme preference
+- **localStorage keys**: `fgs-selected-theme` (theme), `fgs-popup-position` (dragged position), `fgs-seen-note` (one-time new-feature note) — all listed in privacy-policy.html
 
 ## Local Development
 

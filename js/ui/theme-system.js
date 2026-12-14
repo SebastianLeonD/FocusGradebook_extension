@@ -460,6 +460,65 @@ function generateThemedCSS(theme) {
             gap: 10px; 
         }
         
+        .fgs-update-note {
+            position: relative;
+            padding: 12px;
+            border-radius: 12px;
+            border: 1px solid ${isLightTheme ? 'rgba(0, 0, 0, 0.18)' : 'rgba(255, 255, 255, 0.35)'};
+            background: ${isLightTheme ? 'rgba(0, 0, 0, 0.04)' : 'rgba(255, 255, 255, 0.1)'};
+            color: ${theme.textColor};
+            font-size: 12px;
+            line-height: 1.45;
+        }
+
+        .fgs-update-note[hidden] {
+            display: contents;
+        }
+
+        .fgs-update-note[hidden] > :not(#fgs-mode-semester) {
+            display: none;
+        }
+
+        .fgs-update-note-tag {
+            display: inline-block;
+            margin-bottom: 6px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: #ffd76a;
+            color: #0a2540;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+        }
+
+        .fgs-update-note strong {
+            display: block;
+            font-size: 13px;
+        }
+
+        .fgs-update-note p {
+            margin: 4px 0 10px;
+            opacity: 0.85;
+        }
+
+        .fgs-update-note .fgs-mode-btn {
+            width: 100%;
+        }
+
+        .fgs-update-note-close {
+            position: absolute;
+            top: 6px;
+            right: 8px;
+            padding: 2px 6px;
+            border: none;
+            background: none;
+            color: inherit;
+            font-size: 16px;
+            line-height: 1;
+            cursor: pointer;
+            opacity: 0.7;
+        }
+
         .fgs-mode-header {
             display: flex; 
             justify-content: space-between; 
@@ -2004,65 +2063,161 @@ function generateThemedCSS(theme) {
         }
 
         .fgs-lookup-note {
-            margin: 12px 0;
-            color: rgba(255, 255, 255, 0.75);
-            font-size: 12px;
+            margin: 14px 0 4px;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 11px;
             line-height: 1.5;
         }
 
-        .fgs-lookup-inputs {
-            display: flex;
-            gap: 8px;
+        .fgs-lookup-group {
+            margin-top: 12px;
         }
 
-        .fgs-lookup-inputs label {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            color: white;
+        .fgs-lookup-label {
+            display: block;
+            margin-bottom: 6px;
+            color: rgba(255, 255, 255, 0.75);
             font-size: 11px;
             font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
         }
 
-        .fgs-lookup-inputs select {
-            padding: 7px 6px;
-            border-radius: 6px;
-            border: 1px solid rgba(255, 255, 255, 0.3);
-            background: #ffffff;
-            color: #0a2540;
-            font-size: 13px;
+        .fgs-lookup-label em {
+            font-style: normal;
+            font-weight: 400;
+            letter-spacing: 0;
+            text-transform: none;
+            opacity: 0.8;
         }
 
-        .fgs-lookup-final {
-            margin-top: 12px;
-            padding: 10px;
+        .fgs-lookup-chips {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 5px;
+        }
+
+        .fgs-modal-slim .fgs-lookup-chip {
+            padding: 6px 0;
             border-radius: 8px;
-            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.07);
+            color: white;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.15s;
+        }
+
+        .fgs-lookup-chip small {
+            display: block;
+            margin-top: 1px;
+            font-size: 10px;
+            font-weight: 400;
+            opacity: 0.65;
+        }
+
+        .fgs-lookup-sum {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255, 255, 255, 0.15);
+            color: rgba(255, 255, 255, 0.85);
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .fgs-lookup-sum strong {
             color: white;
             font-size: 14px;
+        }
+
+        .fgs-lookup-row > span:first-child {
+            flex: 1;
+        }
+
+        .fgs-lookup-points {
+            margin-right: 12px;
+            color: rgba(255, 255, 255, 0.65);
+            font-size: 11px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .fgs-lookup-row .fgs-lookup-grade {
+            min-width: 24px;
+            text-align: right;
+        }
+
+        .fgs-modal-slim .fgs-lookup-chip:hover {
+            background: rgba(255, 255, 255, 0.16);
+        }
+
+        .fgs-modal-slim .fgs-lookup-chip:focus-visible {
+            outline: 2px solid #8ec5ff;
+            outline-offset: 1px;
+        }
+
+        .fgs-modal-slim .fgs-lookup-chip[aria-pressed="true"] {
+            border-color: #ffffff;
+            background: #ffffff;
+            color: #0a2540;
+            transform: translateY(-1px);
+        }
+
+        .fgs-lookup-empty,
+        .fgs-lookup-final {
+            margin-top: 16px;
+            padding: 14px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.08);
+            color: rgba(255, 255, 255, 0.75);
+            font-size: 13px;
             text-align: center;
         }
 
-        .fgs-lookup-final strong {
-            margin-left: 6px;
-            font-size: 20px;
+        .fgs-lookup-final .fgs-lookup-label {
+            margin-bottom: 2px;
         }
+
+        .fgs-lookup-headline {
+            display: flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 10px;
+            font-size: 40px;
+            line-height: 1.15;
+        }
+
+        .fgs-lookup-to {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 13px;
+        }
+
+        .fgs-lookup-caption {
+            font-size: 12px;
+        }
+
+        .fgs-lookup-grade[data-letter="A"] { color: #6ee7a0; }
+        .fgs-lookup-grade[data-letter="B"] { color: #b9ec7a; }
+        .fgs-lookup-grade[data-letter="C"] { color: #ffd76a; }
+        .fgs-lookup-grade[data-letter="D"] { color: #ffb072; }
+        .fgs-lookup-grade[data-letter="F"] { color: #ff9a9a; }
 
         .fgs-lookup-head,
         .fgs-lookup-row {
             display: flex;
             justify-content: space-between;
-            padding: 5px 10px;
+            align-items: center;
+            padding: 7px 10px;
             color: white;
             font-size: 13px;
-            font-variant-numeric: tabular-nums;
         }
 
         .fgs-lookup-head {
-            margin-top: 12px;
+            margin-top: 10px;
+            padding-bottom: 4px;
             color: rgba(255, 255, 255, 0.6);
-            font-size: 11px;
+            font-size: 10px;
+            letter-spacing: 0.04em;
             text-transform: uppercase;
         }
 
@@ -2070,9 +2225,20 @@ function generateThemedCSS(theme) {
             border-top: 1px solid rgba(255, 255, 255, 0.12);
         }
 
+        .fgs-lookup-row small {
+            display: block;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 10px;
+        }
+
+        .fgs-lookup-row .fgs-lookup-grade {
+            font-size: 16px;
+        }
+
         .fgs-lookup-picked {
-            border-radius: 4px;
-            background: rgba(255, 255, 255, 0.18);
+            border-radius: 6px;
+            border-top-color: transparent;
+            background: rgba(255, 255, 255, 0.16);
         }
 
         .fgs-action {

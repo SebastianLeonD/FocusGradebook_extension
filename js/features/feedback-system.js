@@ -353,36 +353,90 @@ function setupNewFeaturesSection() {
 function openSemesterLookup() {
     try {
         const letters = Object.keys(BCPS_QUARTER_POINTS);
-        const options = letters.map((letter) => `<option>${letter}</option>`).join('');
-        const select = (id, label, empty) => `<label>${label}<select id="${id}"><option value="">${empty}</option>${options}</select></label>`;
+        // ponytail: chips carry no id/label on purpose, so the diagnostics click log never records a picked grade
+        const group = (key, label) => `
+            <div class="fgs-lookup-group">
+                <span class="fgs-lookup-label">${label}</span>
+                <div class="fgs-lookup-chips" data-key="${key}">${letters.map((letter) => `<button type="button" class="fgs-lookup-chip" data-grade="${letter}">${letter}<small>${(key === 'exam' ? BCPS_EXAM_POINTS : BCPS_QUARTER_POINTS)[letter]}</small></button>`).join('')}</div>
+            </div>`;
         openCardModal('🧮 Semester Grade Lookup', `
-            <p class="fgs-lookup-note">Pick your two quarter grades to see your semester grade for every exam grade.</p>
-            <div class="fgs-lookup-inputs">
-                ${select('fgs-lookup-q1', 'Quarter 1 or 3', 'Pick')}
-                ${select('fgs-lookup-q2', 'Quarter 2 or 4', 'Pick')}
-                ${select('fgs-lookup-exam', 'Exam', 'Not yet')}
-            </div>
+            ${group('q1', 'Quarter 1 or 3')}
+            ${group('q2', 'Quarter 2 or 4')}
+            ${group('exam', 'Exam <em>if you have it</em>')}
             <div id="fgs-lookup-result"></div>
-            <p class="fgs-lookup-note">BCPS Policy 4000: each quarter counts 37.5%, the exam 25%, and you must pass 2 of the 3. Classes with a state EOC exam and exempt exams are graded differently.</p>
+            <p class="fgs-lookup-note">Points needed: A 28 · B+ 24.5 · B 20 · C+ 16.5 · C 12 · D+ 8.5 · D 5. You must also pass 2 of the 3 (BCPS Policy 4000). Classes with a state EOC exam and exempt exams are graded differently.</p>
         `, 'fgs-modal-slim');
 
-        const value = (id) => document.getElementById(id).value;
+        const picked = { q1: '', q2: '', exam: '' };
+        const result = document.getElementById('fgs-lookup-result');
+        const points = (value) => +value.toFixed(1);
+        const grade = (letter) => `<strong class="fgs-lookup-grade" data-letter="${letter[0]}">${letter}</strong>`;
         const render = () => {
-            const q1 = value('fgs-lookup-q1');
-            const q2 = value('fgs-lookup-q2');
-            const exam = value('fgs-lookup-exam');
-            const result = document.getElementById('fgs-lookup-result');
-            if (!q1 || !q2) {
-                result.innerHTML = '';
+            document.querySelectorAll('.fgs-lookup-chip').forEach((chip) => {
+                chip.setAttribute('aria-pressed', picked[chip.parentElement.dataset.key] === chip.dataset.grade);
+            });
+            if (!picked.q1 || !picked.q2) {
+                result.innerHTML = '<div class="fgs-lookup-empty">Tap both quarter grades to see your semester grade.</div>';
                 return;
             }
-            const semester = (examLetter) => bcpsSemesterAnalysis({ q1, q2, s1Exam: examLetter }).semesterLetter;
-            result.innerHTML =
-                (exam ? `<div class="fgs-lookup-final">Semester grade <strong>${semester(exam)}</strong></div>` : '') +
-                '<div class="fgs-lookup-head"><span>If your exam is</span><span>Semester grade</span></div>' +
-                letters.map((letter) => `<div class="fgs-lookup-row${letter === exam ? ' fgs-lookup-picked' : ''}"><span>${letter}</span><strong>${semester(letter)}</strong></div>`).join('');
+            // Consecutive exam grades that give the same semester grade become one row
+            const rows = [];
+            letters.forEach((exam) => {
+                const analysis = bcpsSemesterAnalysis({ q1: picked.q1, q2: picked.q2, s1Exam: exam });
+                const last = rows[rows.length - 1];
+                if (last && last.semester === analysis.semesterLetter) last.exams.push(exam);
+                else rows.push({ semester: analysis.semesterLetter, exams: [exam], failsRule: !analysis.passesTwoOfThree });
+                rows[rows.length - 1].points = analysis.totalPoints;
+            });
+            const best = rows[0].semester;
+            const worst = rows[rows.length - 1].semester;
+            const mine = rows.find((row) => row.exams.includes(picked.exam));
+            const headline = mine ? grade(mine.semester)
+                : best === worst ? grade(best)
+                : `${grade(worst)}<span class="fgs-lookup-to">to</span>${grade(best)}`;
+            const quarterPoints = [BCPS_QUARTER_POINTS[picked.q1], BCPS_QUARTER_POINTS[picked.q2]];
+            const sum = mine
+                ? `${quarterPoints.join(' + ')} + ${BCPS_EXAM_POINTS[picked.exam]} = <strong>${points(quarterPoints[0] + quarterPoints[1] + BCPS_EXAM_POINTS[picked.exam])}</strong> of 32 points`
+                : `${quarterPoints.join(' + ')} = <strong>${points(quarterPoints[0] + quarterPoints[1])}</strong> points before the exam`;
+            // Highest total in the row first; the lowest is the last exam grade in it
+            const range = (row) => {
+                const high = points(quarterPoints[0] + quarterPoints[1] + BCPS_EXAM_POINTS[row.exams[0]]);
+                const low = points(row.points);
+                return high === low ? `${low} pts` : `${low} to ${high} pts`;
+            };
+            const caption = mine ? `with a ${picked.exam} on the exam`
+                : best === worst ? 'whatever you get on the exam'
+                : 'depending on your exam';
+            const examLabel = (row, index) => {
+                const lowest = row.exams[row.exams.length - 1];
+                if (rows.length === 1) return 'Any grade';
+                if (row.exams.length === 1) return lowest;
+                return index === rows.length - 1 ? `${row.exams[0]} or lower` : `${lowest} or better`;
+            };
+            result.innerHTML = `
+                <div class="fgs-lookup-final">
+                    <span class="fgs-lookup-label">Semester grade</span>
+                    <div class="fgs-lookup-headline">${headline}</div>
+                    <span class="fgs-lookup-caption">${caption}</span>
+                    <div class="fgs-lookup-sum">${sum}</div>
+                </div>
+                <div class="fgs-lookup-head"><span>Exam grade</span><span>Points · Semester grade</span></div>
+                ${rows.map((row, index) => `
+                    <div class="fgs-lookup-row${row === mine ? ' fgs-lookup-picked' : ''}">
+                        <span>${examLabel(row, index)}${row.failsRule ? '<small>fewer than 2 of 3 passed</small>' : ''}</span>
+                        <span class="fgs-lookup-points">${range(row)}</span>
+                        ${grade(row.semester)}
+                    </div>`).join('')}`;
         };
-        ['fgs-lookup-q1', 'fgs-lookup-q2', 'fgs-lookup-exam'].forEach((id) => document.getElementById(id).addEventListener('change', render));
+        document.querySelector('.fgs-modal-slim .fgs-new-features-modal-body').addEventListener('click', (event) => {
+            const chip = event.target.closest('.fgs-lookup-chip');
+            if (!chip) return;
+            const key = chip.parentElement.dataset.key;
+            // Tapping the chosen exam grade again clears it
+            picked[key] = key === 'exam' && picked.exam === chip.dataset.grade ? '' : chip.dataset.grade;
+            render();
+        });
+        render();
     } catch (error) {
         logError(error);
     }
@@ -462,6 +516,15 @@ function openNewFeaturesModal() {
                 <span class="fgs-feature-tag">Switching classes</span>
                 <span class="fgs-feature-tag">v${(() => { try { return chrome.runtime.getManifest().version; } catch (_) { return ''; } })()}</span>
             </div>
+        </div>
+
+        <div class="fgs-feature-card fgs-feature-main">
+            <div class="fgs-feature-badge-container">
+                <span class="fgs-feature-badge fgs-badge-new">NEW</span>
+            </div>
+            <div class="fgs-feature-icon">🧮</div>
+            <h3 class="fgs-feature-title">Semester Grade Lookup</h3>
+            <p class="fgs-feature-description">Tap your two quarter grades and see your semester grade for every exam grade, right inside Focus. You don't need the Bee-Man calculator anymore. Find it on the main menu.</p>
         </div>
 
         <!-- SECONDARY FEATURE - Bottom left 25% -->

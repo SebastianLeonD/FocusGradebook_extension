@@ -135,28 +135,30 @@ test("saved live page newPageGPA.html: baseline and classes scrape", { skip: !li
 	}
 });
 
-test("semester lookup: two quarter grades list the semester grade for every exam grade", () => {
+test("semester lookup: tapping two quarter grades shows the semester grade and points for every exam grade", () => {
 	const w = loadScripts("<body></body>", ["js/core/content-utilities.js", "js/features/gpa-calculator.js", "js/features/feedback-system.js"], GPA_URL);
 	w.eval("openSemesterLookup()");
-	const pick = (id, value) => {
-		const select = w.document.getElementById(id);
-		select.value = value;
-		select.dispatchEvent(new w.Event("change"));
-	};
-	const rows = () => Object.fromEntries([...w.document.querySelectorAll(".fgs-lookup-row")].map((r) => [r.children[0].textContent, r.children[1].textContent]));
+	const tap = (key, letter) => w.document.querySelector(`[data-key="${key}"] [data-grade="${letter}"]`).click();
+	const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
+	const rows = () => [...w.document.querySelectorAll(".fgs-lookup-row")].map(text);
+	const final = () => text(w.document.querySelector(".fgs-lookup-final"));
 
-	pick("fgs-lookup-q1", "B");
-	assert.deepStrictEqual(rows(), {}, "nothing shown until both quarters are picked");
-	pick("fgs-lookup-q2", "B");
+	tap("q1", "B");
+	assert.deepStrictEqual(rows(), [], "nothing shown until both quarters are picked");
+	tap("q2", "B");
 	// 9 + 9 + exam points against the 28 / 24.5 / 20 / 16.5 cutoffs
-	assert.deepStrictEqual(rows(), { A: "B+", "B+": "B", B: "B", "C+": "B", C: "B", "D+": "B", D: "B", F: "C+" });
-	assert.equal(w.document.querySelector(".fgs-lookup-final"), null);
+	assert.deepStrictEqual(rows(), ["A 26 pts B+", "D or better 20 to 24.2 pts B", "F 18 pts C+"]);
+	assert.match(final(), /C\+ ?to ?B\+ depending on your exam 9 \+ 9 = 18 points before the exam/);
+
+	// All A is 32 points
+	tap("q1", "A"); tap("q2", "A"); tap("exam", "A");
+	assert.match(final(), /A with a A on the exam 12 \+ 12 \+ 8 = 32 of 32 points/);
+	tap("exam", "A");
+	assert.match(final(), /before the exam/, "tapping the exam grade again clears it");
 
 	// One failed quarter: the exam decides whether 2 of the 3 are passed
-	pick("fgs-lookup-q2", "F");
-	assert.equal(rows().D, "D+");
-	assert.equal(rows().F, "F");
-	pick("fgs-lookup-exam", "F");
-	assert.match(w.document.querySelector(".fgs-lookup-final").textContent, /Semester grade\s*F/);
-	assert.equal(w.document.querySelector(".fgs-lookup-picked").children[0].textContent, "F");
+	tap("q1", "B"); tap("q2", "F"); tap("exam", "F");
+	assert.deepStrictEqual(rows(), ["A 17 pts C+", "C or better 13 to 15.2 pts C", "D or better 11 to 11.2 pts D+", "Ffewer than 2 of 3 passed 9 pts F"]);
+	assert.match(text(w.document.querySelector(".fgs-lookup-picked")), /^F/);
+	assert.equal(w.document.querySelector('[data-key="q2"] [aria-pressed="true"]').dataset.grade, "F");
 });

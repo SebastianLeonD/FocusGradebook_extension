@@ -21,6 +21,10 @@ for (const [file, weighted] of [["newPage.html", true], ["newPageUnweighted.html
 			await page.locator(CELLS).nth(1).click({ force: true });
 			assert.match(await f.toasts(), /Calculate grades/);
 
+			// The new-feature note shows on the first open only
+			assert.ok(await page.locator("#fgs-update-note strong").isVisible());
+			assert.strictEqual(await page.evaluate(() => localStorage.getItem("fgs-seen-note")), "semester-lookup");
+
 			await page.locator("#fgs-mode-grade").click();
 			await page.waitForTimeout(700);
 			assert.strictEqual(await f.grade(), null);
