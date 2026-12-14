@@ -1130,13 +1130,14 @@ function syncTable() {
 	const body = table.querySelector("tbody");
 	const classKey = getCurrentClassKey();
 	const lost = hypotheticals.filter((h) => h.classKey === classKey && hypoRowElements.get(h.uid)?.isConnected === false);
-	const redrawn = [...body.querySelectorAll("tr")].some((row) => {
+	const unbound = [...body.querySelectorAll("tr")].filter((row) => {
 		const cell = getCell(row, 'points');
 		return cell && cell.getAttribute("data-fgs-edit-bound") !== "true";
 	});
-	if (!redrawn && lost.length === 0) return;
+	if (unbound.length === 0 && lost.length === 0) return;
 
-	logEvent("table redrawn, restoring edits");
+	// A row we just added is unbound too; only Focus's own rows mean a redraw
+	if (lost.length || unbound.some((row) => !row.classList.contains("hypothetical"))) logEvent("table redrawn, restoring edits");
 	lost.forEach((h) => body.insertBefore(hypoRowElements.get(h.uid), body.firstChild));
 	makeScoresEditable();
 	Object.entries(editedScores).forEach(([rowId, edit]) => {

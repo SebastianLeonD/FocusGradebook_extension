@@ -51,6 +51,7 @@ function getPopupHTML() {
                 </div>
                 <button class="fgs-mode-btn" id="fgs-mode-grade">📊 Calculate grades</button>
                 <button class="fgs-mode-btn fgs-mode-btn-gpa" id="fgs-mode-gpa">🎓 GPA Calculator</button>
+                <button class="fgs-mode-btn" id="fgs-mode-semester">🧮 Semester Grade Lookup</button>
             </div>
             
             <!-- AUTO-DETECTED GRADE CALCULATOR FORM -->

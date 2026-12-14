@@ -347,6 +347,48 @@ function setupNewFeaturesSection() {
 }
 
 /**
+ * Semester grade lookup: pick two quarter grades, see the semester grade for every exam grade.
+ * Needs nothing from the page, so it works on any Focus grades page.
+ */
+function openSemesterLookup() {
+    try {
+        const letters = Object.keys(BCPS_QUARTER_POINTS);
+        const options = letters.map((letter) => `<option>${letter}</option>`).join('');
+        const select = (id, label, empty) => `<label>${label}<select id="${id}"><option value="">${empty}</option>${options}</select></label>`;
+        openCardModal('🧮 Semester Grade Lookup', `
+            <p class="fgs-lookup-note">Pick your two quarter grades to see your semester grade for every exam grade.</p>
+            <div class="fgs-lookup-inputs">
+                ${select('fgs-lookup-q1', 'Quarter 1 or 3', 'Pick')}
+                ${select('fgs-lookup-q2', 'Quarter 2 or 4', 'Pick')}
+                ${select('fgs-lookup-exam', 'Exam', 'Not yet')}
+            </div>
+            <div id="fgs-lookup-result"></div>
+            <p class="fgs-lookup-note">BCPS Policy 4000: each quarter counts 37.5%, the exam 25%, and you must pass 2 of the 3. Classes with a state EOC exam and exempt exams are graded differently.</p>
+        `, 'fgs-modal-slim');
+
+        const value = (id) => document.getElementById(id).value;
+        const render = () => {
+            const q1 = value('fgs-lookup-q1');
+            const q2 = value('fgs-lookup-q2');
+            const exam = value('fgs-lookup-exam');
+            const result = document.getElementById('fgs-lookup-result');
+            if (!q1 || !q2) {
+                result.innerHTML = '';
+                return;
+            }
+            const semester = (examLetter) => bcpsSemesterAnalysis({ q1, q2, s1Exam: examLetter }).semesterLetter;
+            result.innerHTML =
+                (exam ? `<div class="fgs-lookup-final">Semester grade <strong>${semester(exam)}</strong></div>` : '') +
+                '<div class="fgs-lookup-head"><span>If your exam is</span><span>Semester grade</span></div>' +
+                letters.map((letter) => `<div class="fgs-lookup-row${letter === exam ? ' fgs-lookup-picked' : ''}"><span>${letter}</span><strong>${semester(letter)}</strong></div>`).join('');
+        };
+        ['fgs-lookup-q1', 'fgs-lookup-q2', 'fgs-lookup-exam'].forEach((id) => document.getElementById(id).addEventListener('change', render));
+    } catch (error) {
+        logError(error);
+    }
+}
+
+/**
  * Opens a modal over the page; modalClass adds a size variant. Closes on ×, a click outside, or Escape (content-main.js).
  */
 function openCardModal(title, bodyHTML, modalClass = '') {

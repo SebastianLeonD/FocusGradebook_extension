@@ -692,6 +692,7 @@
                         // Main calculator buttons
                         safeAddListener("fgs-mode-grade", "click", window.launchGradeCalculator);
                         safeAddListener("fgs-mode-gpa", "click", window.launchGPACalculator);
+                        safeAddListener("fgs-mode-semester", "click", openSemesterLookup);
                         safeAddListener("fgs-back", "click", window.showModeSelection);
 
                         // Calculator functionality

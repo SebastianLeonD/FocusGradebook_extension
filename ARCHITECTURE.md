@@ -392,6 +392,7 @@ forgivenessData = {
 |----------|-------------|
 | `buildDiagnostics()` | JSON snapshot sent as the `diagnostics` field when `#fgs-feedback-diagnostics` is checked (default on): mode, row counts, columns found, headers, masked score shapes, weighted table (names+weights, scores masked), counts, `fgsLog`. No names or scores — tested in grade-calc.test.js |
 | `openCardModal(title, bodyHTML, modalClass)` | Modal over the page shared by `openNewFeaturesModal()` (✨ New, wide cards) and `openActionsModal()` (💡 What can I do?, `#fgs-actions-btn`, slim `.fgs-modal-slim` with expandable rows; examples are `.fgs-demo-*` HTML, not images). Escape handled in content-main.js |
+| `openSemesterLookup()` | 🧮 Semester Grade Lookup (`#fgs-mode-semester` on the main menu, works on any grades page): two quarter grades → semester grade for every exam grade via `bcpsSemesterAnalysis()`; picking an exam grade highlights its row. No EOC or exempt-exam handling |
 | `setupFeedbackSystem()` | Initializes after 500ms delay |
 | `setupFeedbackEvents(retries)` | Binds feedback form handlers, retries up to 5 times |
 | `toggleFeedbackBox()` | Collapse/expand feedback section |

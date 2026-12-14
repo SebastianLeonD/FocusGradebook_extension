@@ -2003,6 +2003,78 @@ function generateThemedCSS(theme) {
             padding: 4px 20px 12px;
         }
 
+        .fgs-lookup-note {
+            margin: 12px 0;
+            color: rgba(255, 255, 255, 0.75);
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
+        .fgs-lookup-inputs {
+            display: flex;
+            gap: 8px;
+        }
+
+        .fgs-lookup-inputs label {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            color: white;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .fgs-lookup-inputs select {
+            padding: 7px 6px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            background: #ffffff;
+            color: #0a2540;
+            font-size: 13px;
+        }
+
+        .fgs-lookup-final {
+            margin-top: 12px;
+            padding: 10px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.12);
+            color: white;
+            font-size: 14px;
+            text-align: center;
+        }
+
+        .fgs-lookup-final strong {
+            margin-left: 6px;
+            font-size: 20px;
+        }
+
+        .fgs-lookup-head,
+        .fgs-lookup-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 10px;
+            color: white;
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .fgs-lookup-head {
+            margin-top: 12px;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 11px;
+            text-transform: uppercase;
+        }
+
+        .fgs-lookup-row {
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        .fgs-lookup-picked {
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.18);
+        }
+
         .fgs-action {
             color: white;
             font-size: 13px;

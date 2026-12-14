@@ -134,3 +134,29 @@ test("saved live page newPageGPA.html: baseline and classes scrape", { skip: !li
 		}
 	}
 });
+
+test("semester lookup: two quarter grades list the semester grade for every exam grade", () => {
+	const w = loadScripts("<body></body>", ["js/core/content-utilities.js", "js/features/gpa-calculator.js", "js/features/feedback-system.js"], GPA_URL);
+	w.eval("openSemesterLookup()");
+	const pick = (id, value) => {
+		const select = w.document.getElementById(id);
+		select.value = value;
+		select.dispatchEvent(new w.Event("change"));
+	};
+	const rows = () => Object.fromEntries([...w.document.querySelectorAll(".fgs-lookup-row")].map((r) => [r.children[0].textContent, r.children[1].textContent]));
+
+	pick("fgs-lookup-q1", "B");
+	assert.deepStrictEqual(rows(), {}, "nothing shown until both quarters are picked");
+	pick("fgs-lookup-q2", "B");
+	// 9 + 9 + exam points against the 28 / 24.5 / 20 / 16.5 cutoffs
+	assert.deepStrictEqual(rows(), { A: "B+", "B+": "B", B: "B", "C+": "B", C: "B", "D+": "B", D: "B", F: "C+" });
+	assert.equal(w.document.querySelector(".fgs-lookup-final"), null);
+
+	// One failed quarter: the exam decides whether 2 of the 3 are passed
+	pick("fgs-lookup-q2", "F");
+	assert.equal(rows().D, "D+");
+	assert.equal(rows().F, "F");
+	pick("fgs-lookup-exam", "F");
+	assert.match(w.document.querySelector(".fgs-lookup-final").textContent, /Semester grade\s*F/);
+	assert.equal(w.document.querySelector(".fgs-lookup-picked").children[0].textContent, "F");
+});
